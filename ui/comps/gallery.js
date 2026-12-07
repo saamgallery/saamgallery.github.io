@@ -17,7 +17,7 @@ function galleryHero() {
            '</section>';
 }
 
-function galleryRow(artist, index) {
+function galleryRow(artist) {
     var works = worksOf(artist.id).slice(0, 3);
 
     var wall = works.map(function (work, i) {
@@ -33,7 +33,6 @@ function galleryRow(artist, index) {
 
     return '<section class="row">' +
                '<div class="row__intro">' +
-                   '<p class="row__number">' + esc(String(index + 1).padStart(2, "0")) + '</p>' +
                    '<h2 class="row__name">' + esc(artist.name) + '</h2>' +
                    '<p class="row__medium">' + esc(artist.medium) + '</p>' +
                    '<p class="row__short">' + esc(artist.short) + '</p>' +

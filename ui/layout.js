@@ -203,6 +203,14 @@ function brandMark(size) {
     '</svg>';
 }
 
+/* The arrow on every back link. */
+function backArrow() {
+    return '<svg class="back__arrow" width="18" height="12" viewBox="0 0 18 12" fill="none" ' +
+               'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+               '<path d="M17 6H1.5" /><path d="M6.5 1L1.5 6l5 5" />' +
+           '</svg>';
+}
+
 function workMeta(work) {
     return esc(work.medium) + " &middot; " + esc(work.size) + " &middot; " + esc(work.year);
 }

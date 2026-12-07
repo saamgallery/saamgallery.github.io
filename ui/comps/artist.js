@@ -1,4 +1,4 @@
-/* ---- artist — the detail view: the hang, then the price list ---- */
+/* ---- artist — the detail view: the hang, each work with its buttons ---- */
 
 function artistHang(work) {
     return '<div class="hang__work">' +
@@ -10,15 +10,7 @@ function artistHang(work) {
                    '<span class="accent">' +
                        (work.available ? "Available" : "In a private collection") +
                    '</span></p>' +
-           '</div>';
-}
-
-function artistListRow(work) {
-    return '<div class="list__row">' +
-               '<p class="list__title">' + esc(work.title) + '</p>' +
-               '<p class="list__meta">' + workMeta(work) + '</p>' +
-               '<p class="list__price">' + priceLabel(work) + '</p>' +
-               '<div class="list__actions">' +
+               '<div class="hang__actions">' +
                    '<span class="btn btn--ghost" onclick="openEnquiry(' + work.id + ')">Enquire</span>' +
                    addButton(work, "btn") +
                '</div>' +
@@ -35,7 +27,7 @@ function artistTemplate(state) {
 
     return '<div class="fade">' +
                '<section class="artist__head">' +
-                   '<span class="back" onclick="goHome()">&larr; All artists</span>' +
+                   '<span class="back" onclick="goHome()">' + backArrow() + 'All artists</span>' +
                    '<div class="artist__head-grid">' +
                        '<div>' +
                            '<h1 class="artist__name">' + esc(a.name) + '</h1>' +
@@ -53,11 +45,6 @@ function artistTemplate(state) {
                '</section>' +
 
                '<section class="hang">' + works.map(artistHang).join("") + '</section>' +
-
-               '<section class="list">' +
-                   '<p class="eyebrow">Available works</p>' +
-                   '<div class="list__table">' + works.map(artistListRow).join("") + '</div>' +
-               '</section>' +
            '</div>';
 }
 
