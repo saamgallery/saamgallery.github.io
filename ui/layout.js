@@ -356,15 +356,6 @@ function openStudio() {
     window.scrollTo({ top: 0 });
 }
 
-function scrollAbout() {
-    if (!gallery.visible) goHome();
-    // the section only exists after the gallery has re-rendered
-    Promise.resolve().then(function () {
-        var el = document.getElementById("saam-about");
-        if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: "smooth" });
-    });
-}
-
 function stopClick(event) { event.stopPropagation(); }
 
 /* A field people never see; bots fill it, and the edge functions then
