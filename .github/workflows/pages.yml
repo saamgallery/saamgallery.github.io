@@ -23,14 +23,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-staging:
+  # Build and deploy are separate jobs, as in GitHub's own Pages starter.
+  # In one job, deploy-pages asked for the artifact a fraction of a second
+  # after it was uploaded, before Actions had registered it ("No artifacts
+  # named github-pages were found"). The job boundary gives it time.
+  build-staging:
     if: github.repository == 'saamgallery/staging.saamgallery'
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    outputs:
+      artifact: github-pages-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # make, awk and sed are already on the runner — nothing to install.
       # Staging is the online build: Supabase, rows stamped env=0. The
@@ -40,9 +43,24 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
-      - uses: actions/upload-pages-artifact@v3
+      # One artifact name per attempt. Re-running a job keeps the earlier
+      # attempts' artifacts in the run, and deploy-pages refuses when it
+      # finds more than one with the name it is looking for. deploy reads
+      # the name from this job's output, so re-running only the failed
+      # deploy still finds the artifact the last build uploaded.
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: ui/dist
+          name: github-pages-${{ github.run_attempt }}
 
+  deploy-staging:
+    needs: build-staging
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+        with:
+          artifact_name: ${{ needs.build-staging.outputs.artifact }}

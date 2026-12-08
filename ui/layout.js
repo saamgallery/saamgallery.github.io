@@ -203,6 +203,14 @@ function brandMark(size) {
     '</svg>';
 }
 
+/* The arrow on every back link. */
+function backArrow() {
+    return '<svg class="back__arrow" width="18" height="12" viewBox="0 0 18 12" fill="none" ' +
+               'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+               '<path d="M17 6H1.5" /><path d="M6.5 1L1.5 6l5 5" />' +
+           '</svg>';
+}
+
 function workMeta(work) {
     return esc(work.medium) + " &middot; " + esc(work.size) + " &middot; " + esc(work.year);
 }
@@ -354,15 +362,6 @@ function openStudio() {
     showStudio();
     go("studio");
     window.scrollTo({ top: 0 });
-}
-
-function scrollAbout() {
-    if (!gallery.visible) goHome();
-    // the section only exists after the gallery has re-rendered
-    Promise.resolve().then(function () {
-        var el = document.getElementById("saam-about");
-        if (el) window.scrollTo({ top: el.offsetTop - 80, behavior: "smooth" });
-    });
 }
 
 function stopClick(event) { event.stopPropagation(); }

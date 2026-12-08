@@ -24,7 +24,7 @@ function studioPicker() {
     }).join("");
 
     return '<section class="artist__head">' +
-               '<span class="back" onclick="goHome()">&larr; Gallery</span>' +
+               '<span class="back" onclick="goHome()">' + backArrow() + 'Gallery</span>' +
                '<div class="studio__staging">' +
                    '<p class="studio__staging-tag">Staging only</p>' +
                    '<p>This list lets you test the studio as any artist, without signing in. ' +
@@ -129,7 +129,7 @@ function studioWorkRow(work, state) {
 
 function studioSignIn(state) {
     return '<section class="artist__head studio__signin">' +
-               '<span class="back" onclick="goHome()">&larr; Gallery</span>' +
+               '<span class="back" onclick="goHome()">' + backArrow() + 'Gallery</span>' +
                '<h1 class="artist__name studio__title">Studio</h1>' +
                '<p class="artist__medium">Sign in with the email and password the gallery gave you.</p>' +
                '<form class="form studio__signin-form" onsubmit="signIn(event)">' +
@@ -157,7 +157,7 @@ function studioTemplate(state) {
     return '<div class="fade studio">' +
                '<section class="artist__head">' +
                    '<span class="back" onclick="leaveStudio()">' +
-                       (STAGING ? "&larr; Switch artist" : "Sign out") + '</span>' +
+                       (STAGING ? backArrow() + "Switch artist" : "Sign out") + '</span>' +
                    (state.error ? '<p class="studio__error">' + esc(state.error) + '</p>' : '') +
                    '<div class="artist__head-grid">' +
                        '<div>' +

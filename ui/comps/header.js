@@ -7,7 +7,6 @@ function headerTemplate(state) {
            '</div>' +
            '<nav class="nav">' +
                '<span class="nav__link" onclick="goHome()">Artists</span>' +
-               '<span class="nav__link" onclick="scrollAbout()">About</span>' +
                '<span class="nav__link" onclick="openCart()">Collection' +
                    '<span class="nav__count">' + esc(state.count) + '</span>' +
                '</span>' +
