@@ -7,15 +7,17 @@ deployed to **GitHub Pages**.
 SAAM is a Cape Town gallery of six artists sharing one wall. Every work hangs in
 the physical gallery and is available to acquire or enquire after.
 
-This is the **staging** repo: every branch pushed here becomes the staging site.
-A production repo comes later (see [Where this goes next](#where-this-goes-next)).
+This is the **staging** repo: every branch pushed here becomes the staging site,
+and merging into `main` also ships it to production —
+[`saamgallery/saamgallery.github.io`](https://github.com/saamgallery/saamgallery.github.io)
+(see [Deployment](#deployment)).
 
 ## Build
 
 ```bash
 make dev    # offline build → ui/dist/index.html (+ ui/dist/img)
 make stg    # online build against Supabase, for the staging site
-make prd    # online build for production (the future production repo)
+make prd    # online build for production (saamgallery.github.io)
 make clean  # remove the output
 ```
 
@@ -306,14 +308,34 @@ Artists add a photograph to a work from the studio's work form. `frame()` in
 
 ## Deployment
 
-`.github/workflows/pages.yml` builds `make stg` — the online build — and
-publishes `ui/dist` to GitHub Pages on **every push, on every branch**. It needs
-no secrets: the Supabase URL and publishable key are in `ui/layout.js`. A repo has one Pages deployment, so the
-most recent push is what is live on staging.
+Two repos, one workflow. `.github/workflows/pages.yml` is committed
+**identically** to this repo and to the production repo,
+`saamgallery/saamgallery.github.io`, and branches on `github.repository`:
+
+| Repo | Branch | What happens |
+| --- | --- | --- |
+| `staging.saamgallery` | any | `make stg`, deploy to the staging Pages site |
+| `staging.saamgallery` | `main` | the above, then **promote**: push `HEAD` to the production repo's `main` |
+| `saamgallery.github.io` | `main` | `make prd`, deploy to the production Pages site |
+| `saamgallery.github.io` | other | `make prd` as a build check, no deploy |
+
+- **Every branch overwrites staging.** A repo has one Pages deployment, so the
+  most recent push — on whatever branch — is what is live on staging. Deploys
+  are serialised, so two branches never deploy at once; a newer push to the same
+  branch cancels the older run.
+- **Merging into `main` ships to production.** `promote-prod` waits for the
+  staging build to pass, then fast-forwards the production repo's `main`, whose
+  own run builds `make prd` and deploys it. The push is never forced: if the
+  production repo's history has diverged it is rejected, which is the signal to
+  look rather than overwrite.
+- The builds need no secrets — the Supabase URL and publishable key are in
+  `ui/layout.js`. Only the promotion needs one: `PROD_DEPLOY_KEY` (below).
+- Keep the two workflow files identical. Promotion carries this repo's copy into
+  production, so a production-only edit would be overwritten on the next merge.
 
 ### One-time repo setup, done by hand
 
-Two settings, both needing repo admin. The workflow cannot apply either
+**Staging repo** — two settings, both needing repo admin. The workflow cannot apply either
 itself: `configure-pages` with `enablement: true` was tried and the Actions
 `GITHUB_TOKEN` is refused ("Resource not accessible by integration").
 
@@ -328,22 +350,30 @@ itself: `configure-pages` with `enablement: true` was tried and the Actions
    to staging" true. (Narrowing it to a pattern works too, but then a branch
    outside the pattern silently stops deploying.)
 
-After both, pushes deploy unattended.
+**Production repo** (`saamgallery.github.io`):
+
+1. **Settings → Pages → Source: GitHub Actions.** Its `github-pages`
+   environment can stay limited to the default branch — only `main` deploys.
+2. **A deploy key for the promotion.** Generate a key pair
+   (`ssh-keygen -t ed25519 -f prod_deploy -N ""`), add `prod_deploy.pub` to the
+   production repo under **Settings → Deploy keys** with **Allow write access**,
+   and store the private `prod_deploy` in *this* repo as the Actions secret
+   **`PROD_DEPLOY_KEY`**. Then delete both files.
+
+After these, pushes deploy unattended and merges to `main` reach production.
 
 ## Where this goes next
 
 In rough order, each step earning its place before it is taken:
 
 1. **Photographs** of the works, replacing the placeholder frames.
-2. **A production repo** and a `prd` target (env `1`) — the database side is
-   ready: production's rows already exist alongside staging's.
-3. **Custom domains** (below) — until then both builds share the github.io
-   origin, so env comes from the build stamp, and the browser's
-   `localStorage` (catalogue cache, held works) is shared between them., with this workflow grown to deploy production from its
-   `main` and promote to it from this repo's — committed identically to both.
-4. **Custom domains** — `saam.gallery` on production, `staging.saam.gallery`
+2. **Custom domains** — `saam.gallery` on production, `staging.saam.gallery`
    here, each written into the build output as a `CNAME`. The edge functions
    then take env from the origin, which the browser can't spoof.
+   Until then both builds share the `saamgallery.github.io` origin (staging is
+   its `/staging.saamgallery/` project path), so env comes from the build
+   stamp, and the browser's `localStorage` (catalogue cache, held works) is
+   shared between them.
 
 See `.claude/skills/unframe/SKILL.md` for how each of those is done.
 

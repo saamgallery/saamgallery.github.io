@@ -1,13 +1,24 @@
 name: Deploy to GitHub Pages
 
-# This is the staging repo: every branch that is pushed becomes the staging
-# site. A repo has one Pages deployment, so the most recent push is what is
-# live there — not a URL per branch.
+# One workflow, committed identically to both repos. It branches on
+# github.repository so the same file behaves correctly in each:
 #
-# Production is a later step. When saamgallery gets a production repo, this
-# file grows the deploy-prod / build-check / promote-prod jobs and is
-# committed identically to both repos (see the unframe skill, "Going to
-# production"). Until then there is one job, because there is one site.
+#   saamgallery/saamgallery.github.io  (PRODUCTION)
+#     - main            → build `make prd`, deploy to the production Pages site
+#     - other branches  → build-check only, never deploys
+#
+#   saamgallery/staging.saamgallery    (STAGING)
+#     - any branch      → build `make stg`, deploy to the staging Pages site
+#     - main            → additionally promote: push HEAD to the production
+#                         repo's main, which triggers the production deploy
+#                         above. Gated on the staging build succeeding.
+#
+# Pushing any branch updates staging (one Pages site per repo, so the most
+# recent push is what's live there). Merging to main ships to production.
+#
+# Keeping the file identical in both repos matters: promotion pushes staging's
+# main into prod's main, which carries this workflow file with it. If the two
+# ever diverged, a promotion would overwrite prod's workflow.
 
 on:
   push:
@@ -18,15 +29,75 @@ permissions:
   pages: write
   id-token: write
 
+# Per branch: a newer push to the same branch cancels the older run. The
+# Pages deploy itself is serialised repo-wide on the deploy jobs below, so
+# two branches never deploy at once.
 concurrency:
-  group: pages-${{ github.repository }}
-  cancel-in-progress: false
+  group: pages-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Build and deploy are separate jobs, as in GitHub's own Pages starter.
   # In one job, deploy-pages asked for the artifact a fraction of a second
   # after it was uploaded, before Actions had registered it ("No artifacts
   # named github-pages were found"). The job boundary gives it time.
+  #
+  # One artifact name per attempt. Re-running a job keeps the earlier
+  # attempts' artifacts in the run, and deploy-pages refuses when it finds
+  # more than one with the name it is looking for. deploy reads the name from
+  # the build job's output, so re-running only the failed deploy still finds
+  # the artifact the last build uploaded.
+
+  # PRODUCTION repo, main → build the live site.
+  build-prod:
+    if: github.repository == 'saamgallery/saamgallery.github.io' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: github-pages-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # Online, env=1, indexable, //staging lines stripped. BASE is / —
+      # the org site is served from the domain root.
+      - name: Build the online production site
+        run: make prd
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ui/dist
+          name: github-pages-${{ github.run_attempt }}
+
+  # PRODUCTION repo, main → deploy the live site.
+  deploy-prod:
+    needs: build-prod
+    concurrency:
+      group: pages-deploy-${{ github.repository }}
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
+        with:
+          artifact_name: ${{ needs.build-prod.outputs.artifact }}
+
+  # PRODUCTION repo, non-main branch → validate the build only, never deploys.
+  build-check:
+    if: github.repository == 'saamgallery/saamgallery.github.io' && github.ref != 'refs/heads/main'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the online production site (no deploy)
+        run: make prd
+
+  # STAGING repo, any branch → build the staging site.
   build-staging:
     if: github.repository == 'saamgallery/staging.saamgallery'
     runs-on: ubuntu-latest
@@ -43,18 +114,18 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
-      # One artifact name per attempt. Re-running a job keeps the earlier
-      # attempts' artifacts in the run, and deploy-pages refuses when it
-      # finds more than one with the name it is looking for. deploy reads
-      # the name from this job's output, so re-running only the failed
-      # deploy still finds the artifact the last build uploaded.
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ui/dist
           name: github-pages-${{ github.run_attempt }}
 
+  # STAGING repo, any branch → deploy to the staging Pages site. Whichever
+  # branch pushed last is what staging shows.
   deploy-staging:
     needs: build-staging
+    concurrency:
+      group: pages-deploy-${{ github.repository }}
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -64,3 +135,38 @@ jobs:
         id: deployment
         with:
           artifact_name: ${{ needs.build-staging.outputs.artifact }}
+
+  # STAGING repo, main → promote to production by pushing to the prod repo's
+  # main. The prod repo's own workflow (build-prod/deploy-prod above) then
+  # builds and deploys. Auth is a write-enabled deploy key registered on the
+  # prod repo, with its private half stored as the PROD_DEPLOY_KEY secret in
+  # this repo.
+  #
+  # `needs: build-staging` means a merge to main that fails to build never
+  # reaches production. It waits on the build, not the staging deploy: deploys
+  # are serialised repo-wide, so a branch pushed right after the merge can
+  # supersede main's pending staging deploy — that must not cancel the
+  # promotion too.
+  #
+  # The push is a plain fast-forward; it will be rejected (not forced) if the
+  # histories have diverged, which is a deliberate safety signal.
+  promote-prod:
+    if: github.repository == 'saamgallery/staging.saamgallery' && github.ref == 'refs/heads/main'
+    needs: build-staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Push to production repo
+        env:
+          PROD_DEPLOY_KEY: ${{ secrets.PROD_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$PROD_DEPLOY_KEY" > ~/.ssh/prod_key
+          chmod 600 ~/.ssh/prod_key
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/prod_key -o IdentitiesOnly=yes"
+          git remote add production git@github.com:saamgallery/saamgallery.github.io.git
+          git push production HEAD:main
