@@ -6,9 +6,10 @@
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-// Origins allowed to call the functions. github.io serves both the
-// staging and (later) production repos from one origin, so there env
-// falls back to the build stamp; the custom domains resolve it here.
+// Origins allowed to call the functions. Staging and production each
+// have a custom domain, which resolves env here. The github.io origin
+// is kept while the move to those domains settles; there, as on
+// localhost, env falls back to the build stamp.
 const ALLOWED_ORIGINS = [
   "https://saamgallery.github.io",
   "https://staging.saam.gallery",

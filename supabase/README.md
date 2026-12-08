@@ -73,11 +73,11 @@ the artist's own login (401 otherwise).
 ## Adding an origin
 
 The functions only answer browsers on the origins in `ALLOWED_ORIGINS` in
-`_shared/common.ts`: the github.io Pages origin, the future `saam.gallery`
-domains, and `localhost:5500` / `127.0.0.1:5500` for testing the stg build with
-Live Server. When the custom domains go live, check `ENV_BY_ORIGIN` there and
-**redeploy all five functions**, since each one bundles its own copy of
-`common.ts`.
+`_shared/common.ts`: `saam.gallery` (and `www`), `staging.saam.gallery`, the
+old github.io Pages origin (kept while the move to the custom domains
+settles), and `localhost:5500` / `127.0.0.1:5500` for testing the stg build
+with Live Server. After changing either list, **redeploy all five functions**,
+since each one bundles its own copy of `common.ts`.
 
 ## Staging and production in one database
 

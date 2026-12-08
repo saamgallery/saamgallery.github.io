@@ -11,9 +11,10 @@
 #    stg  online: Supabase behind every //online block, rows stamped
 #         env=0, no demo seed, kept out of search. What staging serves.
 #         The studio opens on the staging-only artist picker.
+#         Served at staging.saam.gallery.
 #    prd  online, env=1, indexable. //staging lines are stripped, so
-#         the studio always asks the artist to sign in. For the
-#         production repo, when there is one.
+#         the studio always asks the artist to sign in. What the
+#         production repo serves at saam.gallery.
 # ============================================================
 
 BUILD_DIR := ui/dist
@@ -27,11 +28,18 @@ DEPS      := $(SRC) ui/layout.css ui/layout.js ui/reactivity.js ui/demo.js $(COM
 
 # Where each build is served from — written into <base href>, which is
 # what the router and every relative URL resolve against. dev assumes
-# Live Server at the repo root; staging is the github.io project site.
-# Override per run, e.g. `make stg BASE=/` once staging has its domain.
+# Live Server at the repo root; staging and production each have their
+# own domain, so both are served from the root.
 dev: BASE ?= /ui/dist/
-stg: BASE ?= /staging.saamgallery/
+stg: BASE ?= /
 prd: BASE ?= /
+
+# Each deployed build's custom domain, written into the output as CNAME.
+# The domain GitHub Pages actually serves is set in each repo's Settings →
+# Pages (an Actions deploy ignores the file); the CNAME records it beside
+# the build so the two can be checked against each other.
+stg: DOMAIN := staging.saam.gallery
+prd: DOMAIN := saam.gallery
 
 # The page is also published as 404.html: GitHub Pages serves that for
 # any path it has no file for, so /<artist>/<work> loads the site and
@@ -55,7 +63,7 @@ dev: $(DEPS)
 	@sed -i '/\/\/online-start/,/\/\/online-end/d; /\/\/online$$/d' $(BUILD_DIR)/index.js
 	$(call compose,$(SRC),$(MAP),$(BUILD_DIR)/index.html)
 	$(finish_html)
-	@rm -f $(BUILD_DIR)/robots.txt
+	@rm -f $(BUILD_DIR)/robots.txt $(BUILD_DIR)/CNAME
 	@cp $(IMGS) $(BUILD_DIR)/img/
 	@echo "dev: offline build → $(BUILD_DIR)/index.html"
 
@@ -71,6 +79,7 @@ stg: $(DEPS)
 	@sed -i 's#<meta name="robots" content="[^"]*">#<meta name="robots" content="noindex, nofollow">#' $(BUILD_DIR)/index.html $(BUILD_DIR)/404.html
 	@printf 'User-agent: *\nDisallow: /\n' > $(BUILD_DIR)/robots.txt
 	@cp $(IMGS) $(BUILD_DIR)/img/
+	@echo "$(DOMAIN)" > $(BUILD_DIR)/CNAME
 	@echo "stg: online build (env=0) → $(BUILD_DIR)/index.html"
 
 ## prd — online build for production: sign-in only, no picker
@@ -84,6 +93,7 @@ prd: $(DEPS)
 	$(finish_html)
 	@printf 'User-agent: *\nAllow: /\n' > $(BUILD_DIR)/robots.txt
 	@cp $(IMGS) $(BUILD_DIR)/img/
+	@echo "$(DOMAIN)" > $(BUILD_DIR)/CNAME
 	@echo "prd: online build (env=1) → $(BUILD_DIR)/index.html"
 
 ## clean — remove the generated output
