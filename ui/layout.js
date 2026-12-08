@@ -222,7 +222,7 @@ function priceLabel(work) {
 /* ---- Addresses ----
    Every view has a path under the site's base (the <base href> the
    build writes): ""  home · "<artist>"  an artist · "<artist>/<work>"
-   an artist with that work open · "studio". Slugs come from names
+   an artist with that work open · "studio" · "pricing". Slugs come from names
    ("Afternoon, Held" → afternoon-held); a clash takes -2, -3 in id
    order. GitHub Pages has no routing, so the build also publishes the
    page as 404.html: any deep path loads it, and applyRoute() reads the
@@ -252,7 +252,7 @@ function slugsFor(rows, label, taken) {
     return out;
 }
 
-function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio"]); }
+function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing"]); }
 function workSlugs(artistId) { return slugsFor(worksOf(artistId), function (w) { return w.title; }); }
 
 function artistPath(id) { return artistSlugs()[id] || ""; }
@@ -273,6 +273,7 @@ function titleFor() {
     document.title = w ? w.title + " — " + (artistOf(w) || {}).name + " — SAAM"
                    : a ? a.name + " — SAAM"
                    : studio.visible ? "Studio — SAAM"
+                   : pricing.visible ? "Pricing — SAAM"
                    : SITE_TITLE;
 }
 
@@ -287,6 +288,7 @@ function applyRoute() {
     applyingRoute = true;
     try {
         if (parts[0] === "studio") return showStudio();
+        if (parts[0] === "pricing") return showPricing();
         var slugs = artistSlugs();
         var id = Object.keys(slugs).filter(function (k) { return slugs[k] === parts[0]; })[0];
         if (!id) return showHome();                 // home, or a name we don't know (yet)
@@ -316,8 +318,9 @@ function follow(event, view) {
 }
 
 /* ---- Views ----
-   Three mounts share the page: `gallery` renders the artist index,
-   `artist` the detail view, `studio` the artist's own workspace. Each
+   Four mounts share the page: `gallery` renders the artist index,
+   `artist` the detail view, `studio` the artist's own workspace,
+   `pricing` the packages for artists. Each
    renders nothing when it is not the current view, so switching is a
    few assignments. show*() switch the view; the go*() / open*() the
    page calls also move the address bar and the scroll. */
@@ -325,6 +328,7 @@ function follow(event, view) {
 function showHome() {
     artist.current = null;
     studio.visible = false;
+    pricing.visible = false;
     gallery.visible = true;
     lightbox.work = null;
 }
@@ -332,6 +336,7 @@ function showHome() {
 function showArtist(id) {
     gallery.visible = false;
     studio.visible = false;
+    pricing.visible = false;
     artist.current = id;
 }
 
@@ -339,6 +344,7 @@ function showStudio() {
     gallery.visible = false;
     artist.current = null;
     lightbox.work = null;
+    pricing.visible = false;
     studio.visible = true;
     resumeStudio();
 }
@@ -364,6 +370,20 @@ function openStudio() {
     window.scrollTo({ top: 0 });
 }
 
+function showPricing() {
+    gallery.visible = false;
+    artist.current = null;
+    studio.visible = false;
+    lightbox.work = null;
+    pricing.visible = true;
+}
+
+function openPricing() {
+    showPricing();
+    go("pricing");
+    window.scrollTo({ top: 0 });
+}
+
 function stopClick(event) { event.stopPropagation(); }
 
 /* A field people never see; bots fill it, and the edge functions then
@@ -379,6 +399,7 @@ function honeypot() {
 /* {{cart-js}} */
 /* {{enquiry-js}} */
 /* {{studio-js}} */
+/* {{pricing-js}} */
 
 /* ---- Start ---- */
 

@@ -7,3 +7,4 @@
 {{cart-js}}:ui/comps/cart.js
 {{enquiry-js}}:ui/comps/enquiry.js
 {{studio-js}}:ui/comps/studio.js
+{{pricing-js}}:ui/comps/pricing.js

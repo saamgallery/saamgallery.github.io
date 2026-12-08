@@ -452,6 +452,53 @@ input, textarea, button { font-family: inherit; }
     color: var(--accent);
 }
 
+/* ---- Pricing ---- */
+
+.plans {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 40px;
+    padding: 0 var(--gutter);
+    max-width: var(--max);
+    margin: 0 auto;
+}
+.plan {
+    display: flex;
+    flex-direction: column;
+    padding: 40px;
+    border: 1px solid var(--rule);
+    background: rgba(138, 122, 94, .06);
+}
+.plan .eyebrow { margin-bottom: 18px; }
+.plan__price {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(56px, 6vw, 80px);
+    line-height: 1;
+    letter-spacing: -.02em;
+}
+.plan__per { margin: 8px 0 0; font-size: 14px; font-style: italic; color: var(--ink-45); }
+.plan__lede { margin: 24px 0 0; font-size: 16px; line-height: 1.6; color: var(--ink-70); }
+.plan__points {
+    flex: 1;
+    margin: 24px 0 32px;
+    padding: 0;
+    list-style: none;
+    font-size: 15px;
+    line-height: 1.6;
+}
+.plan__points li { padding: 10px 0; border-top: 1px solid var(--rule); }
+.plans__note {
+    max-width: var(--max);
+    margin: 0 auto;
+    padding: 28px var(--gutter) 96px;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--ink-45);
+}
+.plans__note a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.hero .back { margin-bottom: 40px; }
+
 /* ---- Narrow screens ---- */
 
 @media (max-width: 900px) {
@@ -472,4 +519,6 @@ input, textarea, button { font-family: inherit; }
     .list__row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .list__actions { justify-content: flex-start; flex-wrap: wrap; }
     .form__pair { grid-template-columns: minmax(0, 1fr); }
+    .plans { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .plan { padding: 28px; }
 }
