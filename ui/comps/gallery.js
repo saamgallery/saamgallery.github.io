@@ -1,4 +1,4 @@
-/* ---- gallery — the home view: hero, then sample works ---- */
+/* ---- gallery — the home view: hero, sample works, every artist ---- */
 
 function galleryHero() {
     return '<section class="hero">' +
@@ -52,11 +52,23 @@ function gallerySamples() {
            '</section>';
 }
 
+function galleryArtists(artists) {
+    if (!artists.length) return "";
+    return '<section class="roster">' +
+               '<p class="eyebrow">Artists</p>' +
+               '<ul class="roster__list">' +
+                   artists.map(function (a) {
+                       return '<li><a class="roster__name" href="' + esc(artistPath(a.id)) + '" ' +
+                                  'onclick="return follow(event, function () { openArtist(' + a.id + '); })">' +
+                                  esc(a.name) + '</a></li>';
+                   }).join("") +
+               '</ul>' +
+           '</section>';
+}
+
 function galleryTemplate(state) {
     if (!state.visible) return "";
-    // state.artists isn't drawn, but setting it when the catalogue
-    // loads is what re-renders this view with the database's works.
-    return galleryHero() + gallerySamples();
+    return galleryHero() + gallerySamples() + galleryArtists(state.artists);
 }
 
 var gallery = mount(
