@@ -50,6 +50,11 @@ function nextLocalId(model) {
    always asks an artist to sign in and never shows the picker. */
 var STAGING = false;
 STAGING = true; //staging
+
+/* ONLINE: true in the online builds, which take payment through Paystack
+   at checkout; `make dev` deletes the line, leaving the offline copy. */
+var ONLINE = false;
+ONLINE = true; //online
 //online-start
 var SUPABASE_URL = "https://dfetvuridflamauzmqoa.supabase.co";
 var SUPABASE_KEY = "sb_publishable_Rm7PfNJ3CqjlZ7EBLStp6g_CUMITDbH";
@@ -471,6 +476,7 @@ function start() {
     trackVisit();
     showSite();                         // the cached catalogue, at once
     loadCatalogue().then(showSite);     // then the database's
+    resumePayment();                    // back from Paystack?
     return;
     //online-end
     seedDemo();

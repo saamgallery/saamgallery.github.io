@@ -8,16 +8,19 @@ strips every call to it.
 - **Auth** — email + password, for artists only. There is no sign-up: the
   gallery creates each account and links it to an artist row.
 - **Edge functions** — `supabase/functions/<name>/index.ts`, with shared code in
-  `supabase/functions/_shared/common.ts`. All six run with `verify_jwt = false`
-  (see `config.toml`) because the browser calls them with only the publishable
-  key; each does its own checking.
+  `supabase/functions/_shared/common.ts` (and `_shared/paystack.ts`). All eight
+  run with `verify_jwt = false` (see `config.toml`): the browser calls them with
+  only the publishable key, and Paystack calls the webhook with none. Each does
+  its own checking.
 
 | function | does | limit |
 | --- | --- | --- |
 | `track-visit` | one `page_views` row per load; bots dropped | 60/min per IP |
 | `enquiry` | stores an enquiry about a work or a studio | 5 per 10 min per IP and per session |
 | `apply` | stores an artist's application to join, on a package (`free` / `unlimited`) | 3/hour per IP and per session |
-| `order` | prices the held works from the catalogue and stores the order | 5/hour per IP and per session |
+| `order` | prices the held works from the catalogue, stores the order `pending`, and starts a Paystack transaction (answers its `authorization_url`) | 5/hour per IP and per session |
+| `payment` | the buyer is back from Paystack: verifies the reference with Paystack, settles the order if paid, answers `paid` / `oversold` / `mismatch` / `processing` / `unpaid` | 30 per 10 min per IP |
+| `paystack-webhook` | Paystack's `charge.success` notice: checks the signature (HMAC-SHA512 with the secret key), settles the order | — (signed) |
 | `studio` | the artist's own `artists` row and `works` (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`) | 120/min per user (staging: per IP) |
 | `work-image` | a work's photograph (multipart): decode, refuse 300px wide or less (422), resize to 300px wide, JPEG q82, store in `artworks`; or `remove=1` | shares `studio`'s limit |
 
@@ -38,7 +41,8 @@ the artist's own login (401 otherwise).
    Nothing writes to the bucket but `work-image`: `storage.objects` has no
    policies, so the publishable key can read the images but never upload.
    `007` adds `applications`, written by `apply`. `008` adds the nudity review
-   to `works` (see below).
+   to `works` (see below). `009` adds payment status to `orders` and the
+   `mark_order_paid()` function (see [Payments](#payments-paystack)).
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash
@@ -48,12 +52,15 @@ the artist's own login (401 otherwise).
    supabase functions deploy studio      --no-verify-jwt
    supabase functions deploy work-image  --no-verify-jwt
    supabase functions deploy apply       --no-verify-jwt
+   supabase functions deploy payment     --no-verify-jwt
+   supabase functions deploy paystack-webhook --no-verify-jwt
    ```
 
 3. **`IP_HASH_SALT`.** Edge Functions → Secrets → add `IP_HASH_SALT`, a long
    random string (`openssl rand -hex 32`). Keep it the same for every function
    and never change it, or the same visitor hashes differently afterwards.
    Without it, IPs are hashed unsalted.
+   Add the two Paystack secret keys too (see [Payments](#payments-paystack)).
 4. **Turn off sign-up.** Authentication → Sign In / Providers → untick
    **Allow new users to sign up**. Unlinked accounts can't change anything
    (`studio` answers 403), but nobody should be able to make one.
@@ -102,13 +109,60 @@ say so), so an upload must be more than 300 pixels wide: the studio checks
 before saving, and `work-image` answers 422 otherwise (`WIDTH`; `IMAGE_WIDTH`
 in `ui/comps/studio.js`).
 
+## Payments (Paystack)
+
+Buyers pay for the works at checkout; freight is still invoiced by email. The flow is
+`order` → Paystack's payment page → back to the site with `?reference=…` →
+`payment`. Separately, Paystack calls `paystack-webhook`. Both settle through
+`mark_order_paid()` (`db/009_payments.sql`). It runs once per order: it
+checks the amount (in cents) and the currency (`ZAR`), and marks the order
+`paid` and its works sold, or `oversold` / `mismatch`.
+
+**Setup**, in the Paystack dashboard (Settings → API Keys & Webhooks):
+
+1. **Secret keys → Supabase.** Edge Functions → Secrets:
+   - `PAYSTACK_SECRET_KEY_TEST` — the `sk_test_…` key, used for staging (env 0)
+   - `PAYSTACK_SECRET_KEY_LIVE` — the `sk_live_…` key, used for production (env 1)
+
+   A key of the wrong kind is ignored (a live key set as the test key is never
+   used), so staging can't take real money. Without the env's key, `order`
+   answers 502 and the buyer is told nothing was charged.
+2. **Webhook URL** — set the *same* URL on both the Test and the Live side:
+   `https://dfetvuridflamauzmqoa.supabase.co/functions/v1/paystack-webhook`.
+   The function tells test from live by which key signed the notice, and only
+   settles an order of the matching env.
+3. **Callback URL** — leave the dashboard's blank: `order` sends one per
+   transaction (the site the buyer came from).
+4. **Live mode** needs the Paystack business to be activated (KYC, settlement
+   bank account). The whole payment settles to that account; artist payouts
+   are made by the gallery for now.
+
+**Test it on staging** with Paystack's test cards (e.g. `4084 0840 8408 4081`,
+any future expiry, CVV `408`), then look:
+
+```sql
+SELECT id, created_at, status, total, paid_cents, fees_cents, channel, reference
+  FROM orders WHERE env = 0 ORDER BY id DESC LIMIT 10;
+```
+
+**What needs a person:**
+
+- `oversold` — paid, but one of the works sold (or was deleted) first.
+  Refund it in the Paystack dashboard (Transactions → the reference →
+  Refund) and email the buyer. None of the order's works were marked sold.
+- `mismatch` — Paystack charged an amount other than `total × 100` cents, or not in ZAR.
+  Check it in the dashboard.
+- `pending` for long — the buyer cancelled or never paid. Nothing to do;
+  the works stayed available.
+
 ## Adding an origin
 
 The functions only answer browsers on the origins in `ALLOWED_ORIGINS` in
 `_shared/common.ts`: `saam.gallery` (and `www`), `staging.saam.gallery`, the
 old github.io Pages origin (kept while the move to the custom domains
 settles), and `localhost:5500` / `127.0.0.1:5500` for testing the stg build
-with Live Server. After changing either list, **redeploy all six functions**,
+with Live Server. `order` only sends Paystack a return address on the caller's own
+allowed origin. After changing either list, **redeploy every function**,
 since each one bundles its own copy of `common.ts`.
 
 ## Staging and production in one database
@@ -126,7 +180,8 @@ dashboard, and filter by build: `WHERE env = 0` is staging, `env = 1` production
 
 ```sql
 SELECT created_at, subject, name, email, message FROM enquiries WHERE env = 1 ORDER BY created_at DESC;
-SELECT o.created_at, o.name, o.email, o.total, string_agg(i.title, ', ')
+SELECT o.created_at, o.status, o.name, o.email, o.total, string_agg(i.title, ', ')
   FROM orders o JOIN order_items i ON i.order_id = o.id
-  WHERE o.env = 1 GROUP BY o.id ORDER BY o.created_at DESC;
+  WHERE o.env = 1 AND o.status IN ('paid', 'oversold', 'mismatch', 'invoiced')
+  GROUP BY o.id ORDER BY o.created_at DESC;
 ```

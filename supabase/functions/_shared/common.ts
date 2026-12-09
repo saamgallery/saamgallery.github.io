@@ -25,6 +25,10 @@ const ENV_BY_ORIGIN: Record<string, number> = {
   "https://www.saam.gallery": 1,
 };
 
+export function allowedOrigin(origin: string): boolean {
+  return ALLOWED_ORIGINS.includes(origin);
+}
+
 export function cors(req: Request): Record<string, string> {
   const origin = req.headers.get("origin") ?? "";
   return {

@@ -93,7 +93,7 @@ ui/comps/cart.js          held collection → checkout → confirmation
 ui/comps/enquiry.js       enquiry form, for a work or an artist's studio
 ui/comps/studio.js        artist studio: sign-in, an artist's details, add/edit/delete their works
 db/NNN_*.sql              the Supabase schema and catalogue seed, applied in order
-supabase/functions/       edge functions: track-visit, enquiry, order, studio, work-image (+ _shared)
+supabase/functions/       edge functions: track-visit, enquiry, order, payment, paystack-webhook, studio, work-image, apply (+ _shared)
 supabase/config.toml      verify_jwt per function
 supabase/README.md        back-end setup: schema, functions, secrets, artist accounts
 ui/img/                   static assets, copied into the build
@@ -212,7 +212,13 @@ the database never sees a cart, only the `orders` it becomes.
 | `env` | smallint | `0` staging, `1` production |
 | `session_id` | bigint | → `sessions.id`, cascade |
 | `name`, `email`, `address`, `city`, `country` | text | from checkout |
-| `total` | integer | rands, summed by the function from `works.price` |
+| `total` | integer | rands, summed by the function from `works.price` — what Paystack charges (freight is invoiced separately) |
+| `status` | text | `pending` (sent to Paystack), `paid`, `oversold` (paid, but a work sold first — refund it), `mismatch` (Paystack's amount or currency differed — check it), or `invoiced` (placed before payments) |
+| `reference` | text, unique | the Paystack transaction reference, `saam-<env>-<uuid>`; null on `invoiced` orders |
+| `paystack_id` | bigint | Paystack's transaction id |
+| `paid_cents`, `fees_cents` | bigint | what Paystack charged, and its fee, in cents |
+| `channel` | text | how the buyer paid: `card`, `eft`, … |
+| `paid_at` | timestamptz | |
 | `created_at` | timestamptz | |
 
 | `order_items` field | type | notes |
@@ -222,8 +228,20 @@ the database never sees a cart, only the `orders` it becomes.
 | `work_id` | bigint, nullable | → `works.id`, set null if the work is deleted |
 | `title`, `price` | text, integer | snapshot at order time |
 
-No payment details are taken or stored; the gallery invoices by email. Placing
-an order does not change `works.available` — the gallery marks works sold.
+**Payment (stg / prd).** Checkout charges the works' total through
+**Paystack**; crating, freight and duties are still invoiced by email. The
+`order` function stores the order as `pending` and sends the buyer to
+Paystack's payment page. Paystack then notifies `paystack-webhook`, and brings the buyer back
+to the site with `?reference=…`, where the cart asks `payment` how it went.
+Whichever arrives first settles the order through the `mark_order_paid()` SQL
+function, which marks the order `paid` **and its works sold**
+(`available = false`). It does this once, with locks, so two buyers paying for one work
+can't both get it: the later one becomes `oversold`, for the gallery to
+refund. Staging uses Paystack's **test** key and production the **live** key,
+so staging never takes real money. A checkout that is cancelled or abandoned
+stays `pending` and leaves the works available. No card details reach SAAM.
+In `dev` the order is only acknowledged in the browser. See
+`supabase/README.md` for the keys and the webhook.
 
 ### `sessions`, `page_views`, `rate_limits` (DB only)
 
@@ -397,6 +415,9 @@ ignores that file, so Settings is what counts.
 In rough order, each step earning its place before it is taken:
 
 1. **Photographs** of the works, replacing the placeholder frames.
+1. **Artist payouts through Paystack** — a subaccount per artist and a split
+   on each transaction, so the 10% commission and Paystack's fee are taken
+   automatically. Today the whole payment settles to the gallery's account.
 2. **Retire the github.io origin** — once `saam.gallery` and
    `staging.saam.gallery` are confirmed live, drop
    `https://saamgallery.github.io` from `ALLOWED_ORIGINS` in
