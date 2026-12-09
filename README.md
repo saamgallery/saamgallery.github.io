@@ -221,6 +221,24 @@ it masked: bank, account type, holder and the last four digits.
 | `paystack_verified`, `paystack_account_name` | boolean, text | DB only: what Paystack said of the account when it made the subaccount |
 | `created_at`, `updated_at` | timestamptz | DB only |
 
+### `bank_account_changes` (DB only)
+
+One row each time an artist saves payout details; the gallery is also emailed
+(see `supabase/README.md`, "Change notices"). Never a whole account number.
+
+| field | type | notes |
+| --- | --- | --- |
+| `id` | bigint | primary key |
+| `env` | smallint | `0` staging, `1` production |
+| `artist_id` | bigint | → `artists.id`, cascade |
+| `changed_at` | timestamptz | |
+| `old_bank`, `old_last4` | text, nullable | the account before; null for a first save |
+| `new_bank`, `new_last4`, `account_holder` | text | the account saved |
+| `signed_in` | boolean | false: staging's no-login studio |
+| `ip_hash` | text | the caller's hashed IP |
+| `connected` | boolean | a Paystack subaccount was made |
+| `notified` | boolean | the gallery's email was sent |
+
 ### `enquiries` (DB only)
 
 | field | type | notes |

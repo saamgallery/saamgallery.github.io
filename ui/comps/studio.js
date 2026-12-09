@@ -239,6 +239,7 @@ function studioPayout(state) {
                            (bank ? ' placeholder="ending ' + esc(bank.account_last4) + '"' : '')) +
                        studioSelect("Account type", "account_type", types, bank ? bank.account_type : "") +
                    '</div>' +
+                   '<p class="studio__hint">For your protection, the gallery is emailed whenever these details change.</p>' +
                    (state.bankError ? '<p class="studio__error">' + esc(state.bankError) + '</p>' : '') +
                    '<div class="studio__actions">' +
                        '<button class="btn btn--solid" type="submit"' + (state.bankBusy ? " disabled" : "") + '>' +

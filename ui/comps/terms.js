@@ -38,12 +38,18 @@ var TERMS = [
         "penalties or removal from SAAM Gallery."
     ]],
     ["Payouts and fees", [
-        "SAAM takes a 10% commission on the price of every work sold, on both packages. Payments are " +
-        "processed by Paystack, and Paystack’s processing fee is also deducted from the sale. The rest is " +
-        "paid to the artist.",
-        "Payouts are made by EFT to the bank account the artist gives us, once the buyer has received the " +
-        "work and the cancellation period below has passed. Artists are responsible for their own income " +
-        "tax and, where it applies, VAT.",
+        "SAAM takes a 10% commission on the price of every work and print sold, on both packages. Payments " +
+        "are processed by Paystack. Paystack’s processing fee is shared between the artist and SAAM in " +
+        "proportion to what each receives, so the artist’s share is 90% of the price less 90% of the fee.",
+        "The artist’s share is split from the payment when the buyer pays, and Paystack settles it " +
+        "directly into the bank account the artist gives in the studio, on Paystack’s settlement schedule " +
+        "(usually the next working day). The artist must keep those details correct; SAAM is told whenever " +
+        "they change. Until an account is connected to Paystack, SAAM pays the artist’s share by EFT within " +
+        "7 working days of the sale.",
+        "Because artists are paid before the work is delivered, an artist whose sale is cancelled or " +
+        "refunded (a return within the cancellation period, a work not sent on time, or one that arrives " +
+        "damaged) must repay their share within 7 days of being asked. SAAM may also deduct it from the " +
+        "artist’s later sales. Artists are responsible for their own income tax and, where it applies, VAT.",
         "The Unlimited package is billed monthly in advance and can be cancelled at any time; it then ends " +
         "at the close of the month already paid for, with no refund for that month. An artist who moves to " +
         "Free with more than 64 works chooses which 64 remain on the wall; the rest are taken down until " +
@@ -93,7 +99,8 @@ var TERMS = [
         "artists, keep the site secure and prevent abuse, and understand how the site is used. We do not " +
         "sell personal information, and we only send marketing if you have asked for it.",
         "Who else handles it. Supabase stores the site’s data, in London (United Kingdom); GitHub hosts " +
-        "the website; Paystack processes payments; ipapi.co works out approximate location from IP " +
+        "the website; Paystack processes payments and holds artists’ payout bank details; Resend " +
+        "delivers the site’s notification emails; ipapi.co works out approximate location from IP " +
         "addresses; and Bunny Fonts serves the site’s typefaces. Where information is processed outside " +
         "South Africa, we rely on these providers being bound by data-protection law or agreements that give " +
         "it protection comparable to POPIA. A buyer’s name and delivery address are shared with the artist " +

@@ -33,7 +33,7 @@ export type Artist = { id: number; [key: string]: unknown };
 // Resolves to the artist and env, or to the error Response to send.
 export async function resolveArtist(
   req: Request, db: SupabaseClient, claimedEnv: unknown, artistId: unknown,
-): Promise<{ me: Artist; env: number } | Response> {
+): Promise<{ me: Artist; env: number; signedIn: boolean } | Response> {
   const env = resolveEnv(req, claimedEnv);
 
   // A publishable key is not a login: only a user's access token counts.
@@ -50,7 +50,7 @@ export async function resolveArtist(
     ? await db.from("artists").select(ARTIST_COLS).eq("user_id", user.id).eq("env", env).maybeSingle()
     : await db.from("artists").select(ARTIST_COLS).eq("id", artistId).eq("env", 0).maybeSingle();
   if (!me) return json(req, 403, { error: "no_artist" });
-  return { me, env };
+  return { me, env, signedIn: !!user };
 }
 
 // A work, only if it belongs to this artist.

@@ -13,8 +13,9 @@
 // saving it also creates the artist's Paystack subaccount (split
 // payments), where this env has a key — and banks, Paystack's list.
 
-import { admin, cors, json, text } from "../_shared/common.ts";
+import { admin, clientIp, cors, hashIp, json, text } from "../_shared/common.ts";
 import { ARTIST_COLS, BUCKET, MIN_PRICE, nextReview, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
+import { notifyGallery } from "../_shared/notify.ts";
 import { deactivateSubaccount, ensureSubaccount, listBanks } from "../_shared/paystack.ts";
 
 function artistFields(v: Record<string, unknown>) {
@@ -88,6 +89,40 @@ function maskBank(row: any, message?: string) {
   };
 }
 
+// Every save of payout details is recorded and the gallery is emailed:
+// a stolen login could otherwise redirect an artist's payouts unseen.
+async function recordChange(
+  // deno-lint-ignore no-explicit-any
+  db: any, req: Request, env: number, me: Record<string, unknown>, signedIn: boolean,
+  // deno-lint-ignore no-explicit-any
+  before: any, after: any, connected: boolean, message?: string,
+) {
+  const last4 = (n: string | null | undefined) => n ? n.slice(-4) : null;
+  const ipHash = await hashIp(clientIp(req));
+  const was = before ? `${before.bank}, account ending ${last4(before.account_number)}` : "none";
+  const now = `${after.bank}, account ending ${last4(after.account_number)} (${after.account_type}), ` +
+    `holder ${after.account_holder}`;
+  const notified = await notifyGallery(env,
+    `Payout account ${before ? "changed" : "added"}: ${me.name}`,
+    [
+      `${me.name} (artist ${me.id}) ${before ? "changed" : "added"} their payout bank account.`,
+      "",
+      `Before: ${was}`,
+      `Now:    ${now}`,
+      `Paystack: ${connected ? "connected" : "not connected" + (message ? ` (${message})` : "")}` +
+        (after.paystack_account_name ? `, name on the account: ${after.paystack_account_name}` : ""),
+      `Saved: ${new Date().toISOString()}, ${signedIn ? "signed in" : "staging, no login"}`,
+      "",
+      "If the artist didn't make this change, deactivate their subaccount in the Paystack dashboard " +
+        "(Subaccounts) and contact them before their next sale settles.",
+    ].join("\n"));
+  await db.from("bank_account_changes").insert({
+    env, artist_id: me.id, old_bank: before?.bank ?? null, old_last4: last4(before?.account_number),
+    new_bank: after.bank, new_last4: last4(after.account_number), account_holder: after.account_holder,
+    signed_in: signedIn, ip_hash: ipHash, connected, notified,
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   if (req.method !== "POST") return json(req, 405, { error: "method" });
@@ -98,7 +133,7 @@ Deno.serve(async (req) => {
   const db = admin();
   const who = await resolveArtist(req, db, body.env, body.artist_id);
   if (who instanceof Response) return who;
-  const { me, env } = who;
+  const { me, env, signedIn } = who;
   const now = new Date().toISOString();
 
   switch (body.action) {
@@ -163,7 +198,7 @@ Deno.serve(async (req) => {
       const row = bankFields((body.bank ?? {}) as Record<string, unknown>);
       if (!row) return json(req, 400, { error: "fields" });
       const { data: before } = await db.from("artist_bank_accounts")
-        .select("paystack_subaccount").eq("artist_id", me.id).maybeSingle();
+        .select("bank, account_number, paystack_subaccount").eq("artist_id", me.id).maybeSingle();
       // a changed account gets a fresh Paystack subaccount
       const { data, error } = await db.from("artist_bank_accounts")
         .upsert({
@@ -176,6 +211,7 @@ Deno.serve(async (req) => {
 
       const sub = await ensureSubaccount(db, env, data, String(me.name ?? row.account_holder));
       const { data: saved } = await db.from("artist_bank_accounts").select(BANK_COLS).eq("id", data.id).single();
+      await recordChange(db, req, env, me, signedIn, before, saved ?? data, !!sub.code, sub.message);
       return json(req, 200, { bank: maskBank(saved ?? data, sub.code ? undefined : sub.message) });
     }
 

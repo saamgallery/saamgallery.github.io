@@ -182,6 +182,28 @@ SELECT a.name, b.bank, b.account_type, b.account_holder, b.account_number, b.upd
 On staging, as with the rest of the studio, anyone can enter an account for any
 staging artist, so treat staging accounts as test data.
 
+### Change notices
+
+Every save is written to `bank_account_changes` (bank and last four digits
+before and after, the holder, whether the caller was signed in, a hashed IP,
+whether payouts connected) and emailed to the gallery through
+[Resend](https://resend.com) (`_shared/notify.ts`). Staging emails are subjected
+`[staging]`. To turn the email on:
+
+1. In Resend, verify the domain `saam.gallery` (it gives DNS records to add).
+2. Add the Supabase secret `RESEND_API_KEY`. Optional: `NOTIFY_FROM`
+   (default `SAAM <notifications@saam.gallery>`) and `GALLERY_EMAIL`
+   (default `hello@saam.gallery`).
+
+Without the key nothing is sent, and the row says `notified = false`.
+
+```sql
+SELECT c.changed_at, a.name, c.old_bank, c.old_last4, c.new_bank, c.new_last4,
+       c.signed_in, c.connected, c.notified
+  FROM bank_account_changes c JOIN artists a ON a.id = c.artist_id
+  WHERE c.env = 1 ORDER BY c.changed_at DESC;
+```
+
 ### Split payments
 
 - **Subaccounts.** When an artist saves an account, `studio` creates their
@@ -202,9 +224,9 @@ staging artist, so treat staging accounts as test data.
   which the studio doesn't ask for. What Paystack checks on its own when it makes a
   subaccount shows in `paystack_verified` / `paystack_account_name`.
 - **When artists are paid.** Paystack settles a subaccount on its own settlement
-  schedule, not after the delivery and cancellation period the terms describe.
-  Decide whether to hold settlements (the subaccount's settlement schedule in
-  the Paystack dashboard) or reword the terms before production.
+  schedule (usually the next working day), and the terms say so: an artist
+  whose sale is cancelled or refunded repays their share, or SAAM deducts it
+  from later sales.
 
 ```sql
 SELECT a.name, b.bank, b.paystack_subaccount, b.paystack_verified, b.paystack_account_name
