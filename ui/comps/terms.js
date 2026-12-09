@@ -21,7 +21,8 @@ var TERMS = [
     ]],
     ["Listing rules", [
         "Every work must be listed at R200 or more.",
-        "Each photograph must show the work clearly and truthfully: in focus, well lit and not pixelated. " +
+        "Each photograph must show the work clearly and truthfully: in focus, well lit and not pixelated, " +
+        "and at least 1200 pixels on its longest side. " +
         "The title, medium, size and year must describe the work accurately.",
         "Works may not be sexual, violent or illegal, and may not promote hatred, harassment or harm. " +
         "SAAM decides whether a work meets these rules."
@@ -76,6 +77,38 @@ var TERMS = [
         "for each work is between the artist and the buyer. As far as the law allows, SAAM is not liable for " +
         "indirect or consequential loss, and its liability for any claim is limited to the fees SAAM received " +
         "on the transaction concerned."
+    ]],
+    ["Privacy and your personal information", [
+        "SAAM processes personal information in line with the Protection of Personal Information Act " +
+        "(POPIA). SAAM Gallery is the responsible party, and our Information Officer can be reached at " +
+        "hello@saam.gallery.",
+        "What we collect. When you visit: an anonymised (hashed) version of your IP address, your browser " +
+        "type, your approximate location (city and country, worked out from your IP address) and the pages " +
+        "you view. When you enquire, apply or buy: your name and email address, what you write to us, and " +
+        "for a purchase your delivery address. For artists: your account email, the details on your artist " +
+        "page, your works and their photographs, and the bank details you give us for payouts.",
+        "Why. To run the gallery: to answer enquiries, review applications, process and deliver sales, pay " +
+        "artists, keep the site secure and prevent abuse, and understand how the site is used. We do not " +
+        "sell personal information, and we only send marketing if you have asked for it.",
+        "Who else handles it. Supabase stores the site’s data, in London (United Kingdom); GitHub hosts " +
+        "the website; Paystack processes payments; ipapi.co works out approximate location from IP " +
+        "addresses; and Bunny Fonts serves the site’s typefaces. Where information is processed outside " +
+        "South Africa, we rely on these providers being bound by data-protection law or agreements that give " +
+        "it protection comparable to POPIA. A buyer’s name and delivery address are shared with the artist " +
+        "who sends the work.",
+        "Your browser. The site stores a random visitor identifier, your collection (the works you are " +
+        "holding) and a copy of the catalogue in your browser’s local storage, and, for artists, the " +
+        "studio login. It sets no advertising or third-party tracking cookies. Clearing your browser’s " +
+        "site data removes them.",
+        "How long. Enquiries, applications and visit data are kept for up to two years. Orders and payout " +
+        "records are kept for five years, as tax law requires. An artist’s account information is kept " +
+        "while the account is open and deleted within 90 days of its closing, apart from those records.",
+        "Your rights. You may ask what personal information we hold about you, and ask us to correct or delete " +
+        "it, or object to how we use it, by emailing hello@saam.gallery. If you are not satisfied with our " +
+        "answer, you may complain to the Information Regulator (South Africa) at inforegulator.org.za.",
+        "We protect personal information with access controls: it is readable only by SAAM’s own systems, " +
+        "and passwords are never stored by us in readable form. If we learn of a breach that affects you, we " +
+        "will tell you and the Information Regulator as POPIA requires."
     ]],
     ["Changes and governing law", [
         "We may update these terms. The date below shows the latest version; artists are told of material " +

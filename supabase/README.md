@@ -19,7 +19,7 @@ strips every call to it.
 | `apply` | stores an artist's application to join, on a package (`free` / `unlimited`) | 3/hour per IP and per session |
 | `order` | prices the held works from the catalogue and stores the order | 5/hour per IP and per session |
 | `studio` | the artist's own `artists` row and `works` (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`) | 120/min per user (staging: per IP) |
-| `work-image` | a work's photograph (multipart): decode, scale to 1600px long side, JPEG q82, store in `artworks`; or `remove=1` | shares `studio`'s limit |
+| `work-image` | a work's photograph (multipart): decode, refuse under 1200px long side (422), scale to 1600px long side, JPEG q82, store in `artworks`; or `remove=1` | shares `studio`'s limit |
 
 `studio` and `work-image` decide who the caller is acting as in
 `_shared/artist.ts`. `studio` reads the caller's access token, finds the artist whose `user_id`
@@ -96,6 +96,10 @@ UPDATE works SET review = 'approved' WHERE id = 123;   -- or 'rejected'
 ```
 
 The R50 review fee is stated in the terms but not charged by the site yet.
+
+**Photographs** must be at least 1200 pixels on their long side, so no work is
+shown pixelated: the studio checks before saving, and `work-image` answers 422
+otherwise (`MIN_EDGE`; `MIN_IMAGE_EDGE` in `ui/comps/studio.js`).
 
 ## Adding an origin
 

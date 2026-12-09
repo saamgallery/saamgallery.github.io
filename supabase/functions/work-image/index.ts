@@ -2,8 +2,9 @@
 //
 // multipart/form-data: work_id, env, (staging only) artist_id, and
 // either `file` (a JPEG or PNG) or `remove=1`. The caller must own the
-// work (see _shared/artist.ts). The image is scaled to at most
-// MAX_EDGE px on its long side, re-encoded as JPEG, and stored in the
+// work (see _shared/artist.ts). The image must be at least MIN_EDGE
+// px on its long side (422 otherwise: smaller shows pixelated). It is
+// scaled to at most MAX_EDGE px, re-encoded as JPEG, and stored in the
 // public `artworks` bucket at <env>/<work id>/<uuid>.jpg — a fresh
 // name each time, so no cache ever serves the old picture. The image
 // it replaces is deleted. Answers with the work row as stored.
@@ -15,6 +16,7 @@ import { BUCKET, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts"
 const MAX_EDGE = 1600;          // px, long side of the stored image
 const QUALITY = 82;             // JPEG
 const MAX_UPLOAD = 12 * 1024 * 1024;
+const MIN_EDGE = 1200;          // px, long side of an upload: smaller shows pixelated
 
 function int(v: FormDataEntryValue | null): number | null {
   const n = Number(v);
@@ -50,6 +52,7 @@ Deno.serve(async (req) => {
     } catch {
       return json(req, 415, { error: "format" });
     }
+    if (Math.max(image.width, image.height) < MIN_EDGE) return json(req, 422, { error: "small" });
 
     const scale = Math.min(1, MAX_EDGE / Math.max(image.width, image.height));
     if (scale < 1) {

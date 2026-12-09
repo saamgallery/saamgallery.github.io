@@ -77,7 +77,8 @@ function studioImageField(work) {
                '<span class="eyebrow">Photograph</span>' +
                (src ? '<img class="studio__image-current" src="' + esc(src) + '" alt="">' : '') +
                '<input type="file" name="image" accept="image/jpeg,image/png">' +
-               '<span class="studio__hint">JPEG or PNG. It is scaled to 1600 pixels on its long side.</span>' +
+               '<span class="studio__hint">JPEG or PNG, at least ' + MIN_IMAGE_EDGE + ' pixels on its long side, ' +
+                   'sharp and not pixelated. It is scaled to 1600 pixels.</span>' +
                (src ? '<label class="studio__check"><input type="checkbox" name="remove_image"> Remove the photograph</label>' : '') +
            '</div>';
 }
@@ -86,6 +87,10 @@ function studioImageField(work) {
    lowest price a work may be listed at, and the nudity review fee. */
 var MIN_PRICE = 200;
 var REVIEW_FEE = 50;
+
+/* The smallest a work's photograph may be, in pixels on its long side,
+   so it is never shown pixelated (also checked in `work-image`). */
+var MIN_IMAGE_EDGE = 1200;
 
 /* The review state a saved work takes (as _shared/artist.ts does it
    online): marked as nudity → held for the panel unless already
@@ -321,6 +326,8 @@ function studioFailed(err) {
     }
     studio.error = status === 403 ? "This login is not linked to an artist yet. Ask the gallery to link it."
                  : status === 429 ? "Too many changes at once. Wait a minute and try again."
+                 : status === 422 ? "That photograph is too small. Use one at least " + MIN_IMAGE_EDGE +
+                                    " pixels on its long side, so the work is not shown pixelated."
                  : status === 415 || status === 413 ? "That photograph could not be used. Try a JPEG or PNG."
                  : "That did not save. Check your connection and try again.";
 }
@@ -462,6 +469,23 @@ function saveWork(event) {
     studio.error = "";
     studio.busy = true;
 
+    // the photograph is checked before anything is saved
+    (file ? imageEdge(file) : Promise.resolve(Infinity)).then(function (edge) {
+        if (edge < MIN_IMAGE_EDGE) {
+            studio.busy = false;
+            studio.error = "That photograph is too small (" + edge + " pixels on its long side). " +
+                "Use one at least " + MIN_IMAGE_EDGE + " pixels on its long side, so the work is not shown pixelated.";
+            return;
+        }
+        storeWork(v, file, remove);
+    }, function () {
+        studio.busy = false;
+        studio.error = "That photograph could not be read. Try a JPEG or PNG.";
+    });
+}
+
+/* Save the work's fields, then its photograph (or its removal). */
+function storeWork(v, file, remove) {
     //online-start
     var call = studio.editing === "new"
         ? studioCall("create_work", { work: v })

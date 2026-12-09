@@ -186,6 +186,13 @@ function frame(work, cssHeight, cursor) {
 /* Scale a picked photo down in the browser and re-encode it as JPEG.
    createImageBitmap applies the photo's EXIF rotation, so phone
    pictures arrive upright. */
+/* The long side of a picked image, in pixels. */
+function imageEdge(file) {
+    return createImageBitmap(file).then(function (bitmap) {
+        return Math.max(bitmap.width, bitmap.height);
+    });
+}
+
 function shrinkImage(file, maxEdge, quality) {
     return createImageBitmap(file).then(function (bitmap) {
         var scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
