@@ -125,8 +125,12 @@ checks the amount (in cents) and the currency (`ZAR`), and marks the order
    - `PAYSTACK_SECRET_KEY_LIVE` — the `sk_live_…` key, used for production (env 1)
 
    A key of the wrong kind is ignored (a live key set as the test key is never
-   used), so staging can't take real money. Without the env's key, `order`
-   answers 502 and the buyer is told nothing was charged.
+   used), so staging can't take real money. An env **without** its key keeps
+   the old flow: `order` stores the order as `invoiced`, takes no payment,
+   and the gallery invoices by email. That is how production runs until the live
+   account is verified. Adding the key switches payment on at once; nothing needs redeploying.
+   If Paystack itself fails while a key is set, `order` answers 502 and the
+   buyer is told nothing was charged.
 2. **Webhook URL** — set the *same* URL on both the Test and the Live side:
    `https://dfetvuridflamauzmqoa.supabase.co/functions/v1/paystack-webhook`.
    The function tells test from live by which key signed the notice, and only

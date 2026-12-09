@@ -5,9 +5,12 @@
 // Paystack brings the buyer back to return_url?reference=…, where
 // `payment` (and, independently, `paystack-webhook`) settles it.
 // Freight is not charged here — the gallery invoices it by email.
+// An env with no Paystack key yet (production, until the live account is
+// verified) keeps the old flow: the order is stored 'invoiced', the answer
+// has no authorization_url, and the gallery invoices by email.
 
 import { admin, allowedOrigin, clientIp, cors, EMAIL, hashIp, json, rateLimited, resolveEnv, resolveSession, text, validToken } from "../_shared/common.ts";
-import { initialize } from "../_shared/paystack.ts";
+import { initialize, secretKey } from "../_shared/paystack.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
@@ -30,14 +33,6 @@ Deno.serve(async (req) => {
     return json(req, 400, { error: "fields" });
   }
 
-  // where Paystack sends the buyer back: this site, on the caller's own origin
-  let returnUrl: URL;
-  try { returnUrl = new URL(text(body.return_url, 500)); } catch { return json(req, 400, { error: "return_url" }); }
-  const origin = req.headers.get("origin") ?? "";
-  if (returnUrl.origin !== origin || !allowedOrigin(origin)) return json(req, 400, { error: "return_url" });
-  returnUrl.search = "";
-  returnUrl.hash = "";
-
   const ids = Array.isArray(body.work_ids)
     ? [...new Set(body.work_ids.filter((n) => Number.isInteger(n)))] as number[]
     : [];
@@ -49,6 +44,17 @@ Deno.serve(async (req) => {
   if (wait) return json(req, 429, { error: "rate" }, { "Retry-After": String(wait) });
 
   const env = resolveEnv(req, body.env);
+  const payable = secretKey(env) !== "";
+
+  // where Paystack sends the buyer back: this site, on the caller's own origin
+  let returnUrl: URL | null = null;
+  if (payable) {
+    try { returnUrl = new URL(text(body.return_url, 500)); } catch { return json(req, 400, { error: "return_url" }); }
+    const origin = req.headers.get("origin") ?? "";
+    if (returnUrl.origin !== origin || !allowedOrigin(origin)) return json(req, 400, { error: "return_url" });
+    returnUrl.search = "";
+    returnUrl.hash = "";
+  }
   const { data: works, error: worksError } = await db.from("works")
     .select("id, title, price, available").in("id", ids).eq("env", env);
   if (worksError) return json(req, 500, { error: "store" });
@@ -59,10 +65,11 @@ Deno.serve(async (req) => {
   const sessionId = await resolveSession(db, req, body.token, env, ipHash);
   const total = works!.reduce((sum, w) => sum + w.price, 0);
 
-  const reference = `saam-${env}-${crypto.randomUUID()}`;
+  const reference = payable ? `saam-${env}-${crypto.randomUUID()}` : null;
 
   const { data: order, error } = await db.from("orders")
-    .insert({ env, session_id: sessionId, ...f, total, status: "pending", reference }).select("id").single();
+    .insert({ env, session_id: sessionId, ...f, total, status: payable ? "pending" : "invoiced", reference })
+    .select("id").single();
   if (error) return json(req, 500, { error: "store" });
 
   const { error: itemsError } = await db.from("order_items").insert(
@@ -72,6 +79,7 @@ Deno.serve(async (req) => {
     await db.from("orders").delete().eq("id", order.id);
     return json(req, 500, { error: "store" });
   }
+  if (!payable || !returnUrl || !reference) return json(req, 200, { ok: true, order_id: order.id, total });
 
   const pay = await initialize(env, {
     email: f.email, amountCents: total * 100, reference, callbackUrl: returnUrl.href, orderId: order.id,
