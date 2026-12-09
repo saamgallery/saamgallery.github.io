@@ -19,10 +19,10 @@ var PLANS = [
         name: "Unlimited",
         price: "R200",
         per: "per month",
-        lede: "For a growing body of work: hang everything, keep your sales.",
+        lede: "For a growing body of work: hang everything you make.",
         points: [
             "Unlimited works on the wall",
-            "No commission on sales",
+            "10% commission on each sale",
             "Paystack's processing fee deducted from the payout",
             "Your own artist page and studio"
         ]
