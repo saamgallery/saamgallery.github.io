@@ -169,6 +169,8 @@ works. Production's catalogue started as a copy of staging's, with new ids.
 | `size` | text | free text: "140 × 110 cm", "52 cm high" |
 | `price` | integer | rands, unformatted |
 | `available` | boolean | `false` renders as Sold / In a private collection |
+| `nudity` | boolean | marked by the artist as containing nudity; held for the review panel |
+| `review` | text | `none`, `pending`, `approved` or `rejected`; only `none` and `approved` are public |
 | `image` | text, nullable | the photograph: a path in the `artworks` storage bucket (`<env>/<work id>/<uuid>.jpg`) online, or a small JPEG data URL in `dev`. Null → the labelled placeholder frame |
 | `created_at`, `updated_at` | timestamptz | DB only |
 
