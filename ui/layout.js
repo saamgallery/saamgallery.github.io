@@ -135,9 +135,20 @@ function rand(amount) {
     return "R " + Number(amount).toLocaleString("en-ZA").replace(/[,\s]/g, " ");
 }
 
-/* An artist's works, in the order they were seeded. */
-function worksOf(artistId) {
-    return loadLocal("works").filter(function (w) { return w.artist_id === artistId; });
+/* Whether a work hangs on the public wall: not one held for (or
+   turned down by) the nudity review. The database already hides those
+   from visitors; this covers the artist's own browser, whose cache also
+   holds what the studio saved. */
+function onWall(work) {
+    return !work.review || work.review === "none" || work.review === "approved";
+}
+
+/* An artist's works, in the order they were seeded: the public ones,
+   or every one (`all`, for the studio). */
+function worksOf(artistId, all) {
+    return loadLocal("works").filter(function (w) {
+        return w.artist_id === artistId && (all || onWall(w));
+    });
 }
 
 function artistOf(work) {
@@ -222,7 +233,7 @@ function priceLabel(work) {
 /* ---- Addresses ----
    Every view has a path under the site's base (the <base href> the
    build writes): ""  home · "<artist>"  an artist · "<artist>/<work>"
-   an artist with that work open · "studio" · "pricing" · "apply". Slugs come from names
+   an artist with that work open · "studio" · "pricing" · "apply" · "terms". Slugs come from names
    ("Afternoon, Held" → afternoon-held); a clash takes -2, -3 in id
    order. GitHub Pages has no routing, so the build also publishes the
    page as 404.html: any deep path loads it, and applyRoute() reads the
@@ -252,7 +263,7 @@ function slugsFor(rows, label, taken) {
     return out;
 }
 
-function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply"]); }
+function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply", "terms"]); }
 function workSlugs(artistId) { return slugsFor(worksOf(artistId), function (w) { return w.title; }); }
 
 function artistPath(id) { return artistSlugs()[id] || ""; }
@@ -275,6 +286,7 @@ function titleFor() {
                    : studio.visible ? "Studio — SAAM"
                    : pricing.visible ? "Pricing — SAAM"
                    : apply.visible ? "Apply — SAAM"
+                   : terms.visible ? "Terms and conditions — SAAM"
                    : SITE_TITLE;
 }
 
@@ -291,6 +303,7 @@ function applyRoute() {
         if (parts[0] === "studio") return showStudio();
         if (parts[0] === "pricing") return showPricing();
         if (parts[0] === "apply") return showApply();
+        if (parts[0] === "terms") return showTerms();
         var slugs = artistSlugs();
         var id = Object.keys(slugs).filter(function (k) { return slugs[k] === parts[0]; })[0];
         if (!id) return showHome();                 // home, or a name we don't know (yet)
@@ -320,36 +333,39 @@ function follow(event, view) {
 }
 
 /* ---- Views ----
-   Five mounts share the page: `gallery` renders the artist index,
+   Six mounts share the page: `gallery` renders the artist index,
    `artist` the detail view, `studio` the artist's own workspace,
-   `pricing` the packages for artists, `apply` the application form. Each
+   `pricing` the packages for artists, `apply` the application form,
+   `terms` the terms and conditions. Each
    renders nothing when it is not the current view, so switching is a
    few assignments. show*() switch the view; the go*() / open*() the
    page calls also move the address bar and the scroll. */
 
-function showHome() {
+/* Every page-sized view off; each show*() then turns its own on. The
+   lightbox is left alone: an artist's path can carry an open work. */
+function hideViews() {
+    gallery.visible = false;
     artist.current = null;
     studio.visible = false;
     pricing.visible = false;
     apply.visible = false;
-    gallery.visible = true;
+    terms.visible = false;
+}
+
+function showHome() {
+    hideViews();
     lightbox.work = null;
+    gallery.visible = true;
 }
 
 function showArtist(id) {
-    gallery.visible = false;
-    studio.visible = false;
-    pricing.visible = false;
-    apply.visible = false;
+    hideViews();
     artist.current = id;
 }
 
 function showStudio() {
-    gallery.visible = false;
-    artist.current = null;
+    hideViews();
     lightbox.work = null;
-    pricing.visible = false;
-    apply.visible = false;
     studio.visible = true;
     resumeStudio();
 }
@@ -376,23 +392,29 @@ function openStudio() {
 }
 
 function showPricing() {
-    gallery.visible = false;
-    artist.current = null;
-    studio.visible = false;
+    hideViews();
     lightbox.work = null;
-    apply.visible = false;
     pricing.visible = true;
 }
 
 function showApply() {
-    gallery.visible = false;
-    artist.current = null;
-    studio.visible = false;
+    hideViews();
     lightbox.work = null;
-    pricing.visible = false;
     apply.sent = false;
     apply.error = "";
     apply.visible = true;
+}
+
+function showTerms() {
+    hideViews();
+    lightbox.work = null;
+    terms.visible = true;
+}
+
+function openTerms() {
+    showTerms();
+    go("terms");
+    window.scrollTo({ top: 0 });
 }
 
 /* plan: "free" or "unlimited", preselected on the form. */
@@ -426,6 +448,7 @@ function honeypot() {
 /* {{studio-js}} */
 /* {{pricing-js}} */
 /* {{apply-js}} */
+/* {{terms-js}} */
 
 /* ---- Start ---- */
 

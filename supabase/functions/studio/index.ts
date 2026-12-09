@@ -9,7 +9,7 @@
 // by the `work-image` function.
 
 import { admin, cors, json, text } from "../_shared/common.ts";
-import { ARTIST_COLS, BUCKET, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
+import { ARTIST_COLS, BUCKET, MIN_PRICE, nextReview, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
 
 function artistFields(v: Record<string, unknown>) {
   let instagram = text(v.instagram, 100);
@@ -28,8 +28,9 @@ function workFields(v: Record<string, unknown>) {
     size: text(v.size, 100),
     price: Number.isFinite(price) ? Math.max(0, Math.min(2_000_000_000, Math.round(price))) : 0,
     available: v.available === true,
+    nudity: v.nudity === true,
   };
-  return row.title ? row : null;
+  return row.title && row.price >= MIN_PRICE ? row : null;
 }
 
 Deno.serve(async (req) => {
@@ -61,7 +62,8 @@ Deno.serve(async (req) => {
     case "create_work": {
       const row = workFields((body.work ?? {}) as Record<string, unknown>);
       if (!row) return json(req, 400, { error: "fields" });
-      const { data, error } = await db.from("works").insert({ ...row, env, artist_id: me.id })
+      const review = nextReview(row.nudity, null);
+      const { data, error } = await db.from("works").insert({ ...row, review, env, artist_id: me.id })
         .select(WORK_COLS).single();
       if (error) return json(req, 500, { error: "store" });
       return json(req, 200, { work: data });
@@ -70,8 +72,10 @@ Deno.serve(async (req) => {
     case "update_work": {
       const row = workFields((body.work ?? {}) as Record<string, unknown>);
       if (!row) return json(req, 400, { error: "fields" });
-      if (!(await ownWork(db, me, body.id))) return json(req, 404, { error: "work" });
-      const { data, error } = await db.from("works").update({ ...row, updated_at: now })
+      const work = await ownWork(db, me, body.id);
+      if (!work) return json(req, 404, { error: "work" });
+      const review = nextReview(row.nudity, work.review);
+      const { data, error } = await db.from("works").update({ ...row, review, updated_at: now })
         .eq("id", body.id).select(WORK_COLS).single();
       if (error) return json(req, 500, { error: "store" });
       return json(req, 200, { work: data });

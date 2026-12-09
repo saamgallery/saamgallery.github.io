@@ -46,6 +46,8 @@ function applyTemplate(state) {
               '<textarea required name="message" rows="6" placeholder="Tell us about your work">' +
                   esc(state.values.message || "") + '</textarea>' +
               honeypot() +
+              '<p class="apply__terms">By applying you agree to the ' +
+                  '<a href="terms" onclick="return follow(event, openTerms)">terms and conditions</a>.</p>' +
               (state.error ? '<p class="form__error">' + esc(state.error) + '</p>' : '') +
               '<button class="btn btn--solid" type="submit"' + (state.busy ? ' disabled' : '') + '>' +
                   (state.busy ? 'Sending&hellip;' : 'Send application') + '</button>' +

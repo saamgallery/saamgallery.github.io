@@ -37,7 +37,8 @@ the artist's own login (401 otherwise).
    and creates the public `artworks` storage bucket (JPEG only, 2 MB cap).
    Nothing writes to the bucket but `work-image`: `storage.objects` has no
    policies, so the publishable key can read the images but never upload.
-   `007` adds `applications`, written by `apply`.
+   `007` adds `applications`, written by `apply`. `008` adds the nudity review
+   to `works` (see below).
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash
@@ -72,6 +73,29 @@ the artist's own login (401 otherwise).
    the dashboard.
 6. **Frontend config.** `SUPABASE_URL` and `SUPABASE_KEY` (the publishable key)
    are at the top of the online block in `ui/layout.js`.
+
+## Listing rules: minimum price and nudity review
+
+The terms (`/terms`, `ui/comps/terms.js`) set two rules the studio enforces,
+in the form and again in `studio` (`MIN_PRICE` and `nextReview()` in
+`_shared/artist.ts`):
+
+- **Price** — a work is listed at R200 or more; `studio` answers 400 otherwise.
+- **Nudity** — an artist ticks *Contains nudity* on a work, which saves it with
+  `works.nudity = true` and `review = 'pending'`. Visitors only see works whose
+  `review` is `none` or `approved` (the `public read` policy on `works`), so a
+  pending work stays off the site. A new photograph of a marked work sets it
+  back to `pending` (`work-image`). Unticking the box returns a work to `none`,
+  except that a `rejected` work stays rejected.
+
+The panel works in the SQL editor (or Table Editor → `works`):
+
+```sql
+SELECT id, env, artist_id, title, image FROM works WHERE review = 'pending';
+UPDATE works SET review = 'approved' WHERE id = 123;   -- or 'rejected'
+```
+
+The R50 review fee is stated in the terms but not charged by the site yet.
 
 ## Adding an origin
 

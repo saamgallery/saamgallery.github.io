@@ -538,6 +538,31 @@ input, textarea, button { font-family: inherit; }
 .choice__name { font-family: var(--serif); font-size: 26px; line-height: 1.1; }
 .choice__price { font-size: 13.5px; color: var(--ink-45); font-style: italic; }
 
+.apply__terms { margin: 0; font-size: 13.5px; color: var(--ink-45); }
+.apply__terms a, .studio__hint a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- Terms ---- */
+
+.terms { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter) 112px; }
+.terms__section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 40px;
+    padding: 36px 0;
+    border-top: 1px solid var(--rule);
+}
+.terms__head {
+    margin: 0;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 28px;
+    line-height: 1.15;
+}
+.terms__num { display: block; margin-bottom: 10px; font-family: var(--sans); font-size: 12px; letter-spacing: .2em; color: var(--accent); }
+.terms__body { max-width: 68ch; font-size: 15.5px; line-height: 1.75; color: var(--ink-70); }
+.terms__body p { margin: 0 0 14px; }
+.terms__body p:last-child { margin-bottom: 0; }
+
 /* ---- Narrow screens ---- */
 
 @media (max-width: 900px) {
@@ -562,4 +587,5 @@ input, textarea, button { font-family: inherit; }
     .plans { grid-template-columns: minmax(0, 1fr); gap: 24px; }
     .plan { padding: 28px; }
     .choice { grid-template-columns: minmax(0, 1fr); }
+    .terms__section { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }

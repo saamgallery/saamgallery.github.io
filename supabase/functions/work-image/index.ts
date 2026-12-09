@@ -65,7 +65,11 @@ Deno.serve(async (req) => {
   }
 
   const { data, error } = await db.from("works")
-    .update({ image: path, updated_at: new Date().toISOString() })
+    // a new photograph of a work marked as nudity goes back to the panel
+    .update({
+      image: path, updated_at: new Date().toISOString(),
+      ...(path && work.nudity ? { review: "pending" } : {}),
+    })
     .eq("id", work.id).select(WORK_COLS).single();
   if (error) {
     if (path) await db.storage.from(BUCKET).remove([path]);

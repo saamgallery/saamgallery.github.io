@@ -9,3 +9,4 @@
 {{studio-js}}:ui/comps/studio.js
 {{pricing-js}}:ui/comps/pricing.js
 {{apply-js}}:ui/comps/apply.js
+{{terms-js}}:ui/comps/terms.js

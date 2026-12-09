@@ -17,7 +17,7 @@ var SAMPLE_COUNT = 4;
 var sampleIds = [];
 
 function sampleWorks() {
-    var works = loadLocal("works");
+    var works = loadLocal("works").filter(onWall);
     var byId = {};
     works.forEach(function (w) { byId[w.id] = w; });
     sampleIds = sampleIds.filter(function (id) { return byId[id]; });
