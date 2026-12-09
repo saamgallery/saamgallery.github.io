@@ -399,6 +399,9 @@ input, textarea, button { font-family: inherit; }
 .cart__title { margin: 0; font-family: var(--serif); font-size: 18px; font-style: italic; }
 .cart__sub { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-45); }
 .cart__remove { font-size: 12px; color: var(--ink-45); cursor: pointer; }
+.cart__qty { display: inline-flex; align-items: center; gap: 12px; margin-top: 6px; font-size: 13px; }
+.cart__step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+              border: 1px solid var(--rule-22); cursor: pointer; user-select: none; }
 .cart__total { display: flex; justify-content: space-between; margin: 24px 0 8px; font-size: 15px; }
 .cart__note { margin: 0 0 24px; font-size: 12.5px; color: var(--ink-45); }
 .cart__done { margin: 0 0 16px; font-family: var(--serif); font-size: 26px; line-height: 1.3; }
@@ -417,7 +420,7 @@ input, textarea, button { font-family: inherit; }
 
 .form { display: flex; flex-direction: column; gap: 14px; }
 .form__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.form input, .form textarea {
+.form input, .form textarea, .form select {
     padding: 13px 14px;
     border: 1px solid rgba(17, 17, 16, .2);
     background: #fff;
@@ -448,6 +451,13 @@ input, textarea, button { font-family: inherit; }
 .studio__image-current { max-width: 220px; max-height: 160px; object-fit: contain; align-self: flex-start; border: 1px solid var(--rule); }
 .studio__image input[type="file"] { padding: 10px 0; border: 0; background: none; font-size: 13.5px; }
 .studio__hint { font-size: 12.5px; color: var(--ink-45); }
+.studio__offer { margin: 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--rule);
+                 display: flex; flex-direction: column; gap: 12px; }
+.studio__offer fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 12px; }
+.studio__offer fieldset[disabled] { display: none; }
+.studio__payout { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--rule); }
+.form select { font: inherit; font-size: 14px; color: var(--ink); }
+.studio__payout-saved { margin: 0 0 12px; font-size: 14px; color: var(--ink-70); }
 .studio__staging {
     max-width: 640px;
     margin-top: 32px;

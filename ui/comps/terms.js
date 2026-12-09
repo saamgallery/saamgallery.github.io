@@ -20,7 +20,7 @@ var TERMS = [
         "You must be at least 18, and entitled to sell every work you list."
     ]],
     ["Listing rules", [
-        "Every work must be listed at R200 or more.",
+        "Every work must be listed at R200 or more, and so must each print of a work.",
         "Photographs and images of works must be of high quality: sharp, well lit, true to the work\u2019s " +
         "colours and showing the whole work. To discourage copying, every image is resized to 300 pixels " +
         "wide when it is uploaded, so the image you provide must be more than 300 pixels wide and of high " +

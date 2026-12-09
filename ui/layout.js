@@ -105,7 +105,7 @@ function loadCatalogue() {
     }
     return Promise.all([
         get("artists?select=id,name,medium,based,instagram,short,bio&env=eq." + DB_ENV + "&order=id"),
-        get("works?select=id,artist_id,title,year,medium,size,price,available,image&env=eq." + DB_ENV + "&order=id")
+        get("works?select=id,artist_id,title,year,medium,size,price,available,sell_original,sell_prints,print_price,prints_available,image&env=eq." + DB_ENV + "&order=id")
     ]).then(function (rows) {
         saveLocal("artists", rows[0]);
         saveLocal("works", rows[1]);
@@ -236,8 +236,42 @@ function workMeta(work) {
     return esc(work.medium) + " &middot; " + esc(work.size) + " &middot; " + esc(work.year);
 }
 
+/* ---- What a work offers ----
+   A work may sell its original (one only: `available` false once it has
+   sold), prints of it (`prints_available` left, at `print_price`), both,
+   or neither. Rows cached before prints existed have no sell_original:
+   those sell the original. */
+
+function sellsOriginal(work) { return work.sell_original !== false; }
+function sellsPrints(work)   { return !!work.sell_prints; }
+
+/* Can a cart line of this kind still be bought? */
+function offerOpen(work, kind) {
+    return kind === "print" ? sellsPrints(work) && work.prints_available > 0
+                            : sellsOriginal(work) && !!work.available;
+}
+
+function unitPrice(work, kind) {
+    return kind === "print" ? work.print_price : work.price;
+}
+
+/* One line per thing on offer: "Original · R 186 000", "Prints · R 2 400 ·
+   12 left", or their sold states. */
+function offerLines(work) {
+    var lines = [];
+    if (sellsOriginal(work)) {
+        lines.push("Original &middot; " + (work.available ? rand(work.price) : "Sold"));
+    }
+    if (sellsPrints(work)) {
+        lines.push("Prints &middot; " + (work.prints_available > 0
+            ? rand(work.print_price) + " &middot; " + work.prints_available + " left"
+            : "Sold out"));
+    }
+    return lines.length ? lines : ["Not for sale"];
+}
+
 function priceLabel(work) {
-    return work.available ? rand(work.price) : "Sold";
+    return offerLines(work).join("<br>");
 }
 
 /* ---- Addresses ----
@@ -464,8 +498,8 @@ function honeypot() {
 
 function showSite() {
     gallery.artists = loadLocal("artists");
-    // drop held works that have since gone from the catalogue
-    cart.items = loadLocal("cart_items").filter(function (row) { return workById(row.work_id); });
+    // drop held works that have since sold or gone, and trim print counts
+    cart.items = liveCartItems(loadLocal("cart_items"));
     persistCart();
     applyRoute();
 }

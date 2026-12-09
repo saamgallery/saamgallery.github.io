@@ -6,13 +6,10 @@ function artistHang(work) {
                    frame(work, "330px", "zoom-in") + '</a>' +
                '<p class="hang__title">' + esc(work.title) + '</p>' +
                '<p class="hang__meta">' + workMeta(work) + '</p>' +
-               '<p class="hang__price">' + priceLabel(work) + ' &middot; ' +
-                   '<span class="accent">' +
-                       (work.available ? "Available" : "In a private collection") +
-                   '</span></p>' +
+               '<p class="hang__price">' + priceLabel(work) + '</p>' +
                '<div class="hang__actions">' +
                    '<span class="btn btn--ghost" onclick="openEnquiry(' + work.id + ')">Enquire</span>' +
-                   addButton(work, "btn") +
+                   addButtons(work, "btn") +
                '</div>' +
            '</div>';
 }

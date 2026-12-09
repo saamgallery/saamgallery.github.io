@@ -111,15 +111,8 @@ function studioWorkForm(work) {
                    studioField("Medium", "medium", work.medium, "required") +
                    studioField("Size", "size", work.size, 'required placeholder="90 × 70 cm"') +
                '</div>' +
-               '<div class="form__pair">' +
-                   studioField("Year", "year", work.year, 'required inputmode="numeric"') +
-                   studioField("Price (rands, at least R" + MIN_PRICE + ")", "price", work.price,
-                       'required type="number" min="' + MIN_PRICE + '" step="1"') +
-               '</div>' +
-               '<label class="studio__check">' +
-                   '<input type="checkbox" name="available"' + (work.available ? " checked" : "") + '> ' +
-                   'Available to acquire' +
-               '</label>' +
+               studioField("Year", "year", work.year, 'required inputmode="numeric"') +
+               studioOffers(work) +
                '<div class="studio__field">' +
                    '<label class="studio__check">' +
                        '<input type="checkbox" name="nudity"' + (work.nudity ? " checked" : "") + '> ' +
@@ -138,6 +131,115 @@ function studioWorkForm(work) {
                    '<span class="btn btn--ghost" onclick="cancelWork()">Cancel</span>' +
                '</div>' +
            '</form>';
+}
+
+/* What the work sells: the original (one; marked sold once it has
+   gone) and prints (a price and how many are left). Each checkbox shows
+   or hides its fields; a hidden (disabled) fieldset isn't validated. */
+function studioOffers(work) {
+    var original = sellsOriginal(work), prints = sellsPrints(work);
+    var priceAttrs = 'required type="number" min="' + MIN_PRICE + '" step="1"';
+    return '<div class="studio__offer">' +
+               '<label class="studio__check">' +
+                   '<input type="checkbox" name="sell_original" onchange="toggleOffer(this)"' + (original ? " checked" : "") + '> ' +
+                   'Selling the original' +
+               '</label>' +
+               '<fieldset' + (original ? "" : " disabled") + '>' +
+                   studioField("Price of the original (rands, at least R" + MIN_PRICE + ")", "price",
+                       work.price || "", priceAttrs) +
+                   '<label class="studio__check">' +
+                       '<input type="checkbox" name="original_sold"' + (work.id && !work.available ? " checked" : "") + '> ' +
+                       'The original has been sold' +
+                   '</label>' +
+               '</fieldset>' +
+           '</div>' +
+           '<div class="studio__offer">' +
+               '<label class="studio__check">' +
+                   '<input type="checkbox" name="sell_prints" onchange="toggleOffer(this)"' + (prints ? " checked" : "") + '> ' +
+                   'Selling prints' +
+               '</label>' +
+               '<fieldset' + (prints ? "" : " disabled") + '>' +
+                   '<div class="form__pair">' +
+                       studioField("Price of a print (rands, at least R" + MIN_PRICE + ")", "print_price",
+                           work.print_price || "", priceAttrs) +
+                       studioField("Prints available", "prints_available",
+                           work.prints_available == null ? "" : work.prints_available,
+                           'required type="number" min="0" step="1"') +
+                   '</div>' +
+                   '<span class="studio__hint">How many prints you can still sell. It goes down as prints sell; ' +
+                   'at 0 the work shows as sold out.</span>' +
+               '</fieldset>' +
+           '</div>';
+}
+
+function toggleOffer(box) {
+    box.closest(".studio__offer").querySelector("fieldset").disabled = !box.checked;
+}
+
+/* ---- Payouts: the artist's bank account ----
+   Stored privately for paying the artist their share of each sale (and,
+   next, for Paystack split payments). Once saved it is only ever shown
+   masked: bank, account type, holder and the last four digits. */
+
+var BANKS = [
+    "Absa", "African Bank", "Bidvest Bank", "Capitec Bank", "Discovery Bank",
+    "First National Bank (FNB)", "Investec", "Nedbank", "Old Mutual", "Standard Bank",
+    "TymeBank", "Other"
+];
+
+var ACCOUNT_TYPES = { cheque: "Cheque / current", savings: "Savings", business: "Business" };
+
+function studioSelect(label, name, options, value) {
+    return '<label class="studio__field"><span class="eyebrow">' + label + '</span>' +
+               '<select name="' + name + '" required>' +
+                   '<option value="">Choose&hellip;</option>' +
+                   Object.keys(options).map(function (key) {
+                       return '<option value="' + esc(key) + '"' + (key === value ? " selected" : "") + '>' +
+                                  esc(options[key]) + '</option>';
+                   }).join("") +
+               '</select>' +
+           '</label>';
+}
+
+function studioPayout(state) {
+    var bank = state.bank;
+    var intro = '<p class="eyebrow">Payouts</p>' +
+                '<p class="studio__hint">The account your share of each sale is paid into, after SAAM&rsquo;s ' +
+                '10% commission and Paystack&rsquo;s fee. Only SAAM&rsquo;s systems can read it, and it is ' +
+                'never shown in full again.</p>';
+
+    if (bank && !state.bankEditing) {
+        return '<div class="studio__payout">' + intro +
+                   '<p class="studio__payout-saved">' + esc(bank.bank) + ' &middot; ' +
+                       esc(ACCOUNT_TYPES[bank.account_type] || bank.account_type) +
+                       ' account ending ' + esc(bank.account_last4) + '<br>' + esc(bank.account_holder) + '</p>' +
+                   '<div class="studio__actions">' +
+                       '<span class="btn btn--ghost" onclick="studio.bankEditing = true">Change bank details</span>' +
+                       (state.bankSaved ? '<span class="accent">Saved.</span>' : '') +
+                   '</div>' +
+               '</div>';
+    }
+
+    var banks = {};
+    BANKS.forEach(function (name) { banks[name] = name; });
+    return '<div class="studio__payout">' + intro +
+               '<form class="form" onsubmit="saveBank(event)" autocomplete="off">' +
+                   studioField("Account holder", "account_holder", bank ? bank.account_holder : "", "required") +
+                   studioSelect("Bank", "bank", banks, bank ? bank.bank : "") +
+                   '<div class="form__pair">' +
+                       studioField("Account number", "account_number", "",
+                           'required inputmode="numeric" pattern="[0-9 \\-]{6,20}"' +
+                           (bank ? ' placeholder="ending ' + esc(bank.account_last4) + '"' : '')) +
+                       studioSelect("Account type", "account_type", ACCOUNT_TYPES, bank ? bank.account_type : "") +
+                   '</div>' +
+                   (state.bankError ? '<p class="studio__error">' + esc(state.bankError) + '</p>' : '') +
+                   '<div class="studio__actions">' +
+                       '<button class="btn btn--solid" type="submit"' + (state.bankBusy ? " disabled" : "") + '>' +
+                           (state.bankBusy ? "Saving&hellip;" : "Save bank details") + '</button>' +
+                       (bank ? '<span class="btn btn--ghost" onclick="studio.bankEditing = false; studio.bankError = \'\'">Cancel</span>' : '') +
+                   '</div>' +
+               '</form>' +
+           '</div>';
 }
 
 /* The nudity review's state, where it keeps a work off the wall. */
@@ -205,7 +307,10 @@ function studioTemplate(state) {
                                '<a class="underlined" href="' + esc(artistPath(a.id)) + '" ' +
                                   'onclick="return follow(event, function () { openArtist(' + a.id + '); })">View public page</a></p>' +
                        '</div>' +
-                       studioDetails(a, state.saved) +
+                       '<div>' +
+                           studioDetails(a, state.saved) +
+                           studioPayout(state) +
+                       '</div>' +
                    '</div>' +
                '</section>' +
 
@@ -215,7 +320,7 @@ function studioTemplate(state) {
                        (state.editing === "new" ? "" :
                            '<span class="btn btn--solid" onclick="newWork()">Add a work</span>') +
                    '</div>' +
-                   (state.editing === "new" ? studioWorkForm(state.draft || { available: true }) : "") +
+                   (state.editing === "new" ? studioWorkForm(state.draft || { available: true, sell_original: true }) : "") +
                    '<div class="list__table">' +
                        (works.length
                            ? works.map(function (w) { return studioWorkRow(w, state); }).join("")
@@ -227,7 +332,8 @@ function studioTemplate(state) {
 
 var studio = mount(
     document.getElementById("studio"),
-    { visible: false, artistId: null, editing: null, draft: null, deleting: null, saved: false, error: "", busy: false },
+    { visible: false, artistId: null, editing: null, draft: null, deleting: null, saved: false, error: "", busy: false,
+      bank: null, bankEditing: false, bankSaved: false, bankError: "", bankBusy: false },
     studioTemplate
 );
 
@@ -378,7 +484,74 @@ function enterStudio(id) {
     studio.deleting = null;
     studio.saved = false;
     studio.error = "";
+    resetBank();
+    loadBank();
     window.scrollTo({ top: 0 });
+}
+
+function resetBank() {
+    studio.bank = null;
+    studio.bankEditing = false;
+    studio.bankSaved = false;
+    studio.bankError = "";
+    studio.bankBusy = false;
+}
+
+/* The account as the studio may show it: never the full number. */
+function maskBank(row) {
+    return row && {
+        account_holder: row.account_holder, bank: row.bank, account_type: row.account_type,
+        account_last4: String(row.account_number).slice(-4)
+    };
+}
+
+function loadBank() {
+    //online-start
+    studioCall("bank", {}).then(function (data) {
+        studio.bank = data.bank;
+    }).catch(function () { /* the form shows; saving will say what's wrong */ });
+    return;
+    //online-end
+    var id = studio.artistId;
+    studio.bank = maskBank(loadLocal("bank_accounts").filter(function (r) { return r.artist_id === id; })[0]);
+}
+
+function saveBank(event) {
+    event.preventDefault();
+    var v = formValues(event.target, ["account_holder", "bank", "account_number", "account_type"]);
+    v.account_number = v.account_number.replace(/[\s-]/g, "");
+    if (!/^[0-9]{6,16}$/.test(v.account_number)) {
+        studio.bankError = "An account number is 6 to 16 digits.";
+        return;
+    }
+    studio.bankError = "";
+    studio.bankBusy = true;
+
+    //online-start
+    studioCall("update_bank", { bank: v }).then(function (data) {
+        bankSaved(data.bank);
+    }).catch(function (err) {
+        studio.bankBusy = false;
+        if (err && err.status === 401) return studioFailed(err);
+        studio.bankError = err && err.status === 400
+            ? "Check the details: every field is needed, and the account number is 6 to 16 digits."
+            : err && err.status === 429 ? "Too many changes at once. Wait a minute and try again."
+            : "That did not save. Check your connection and try again.";
+    });
+    return;
+    //online-end
+
+    var row = Object.assign({ artist_id: studio.artistId }, v);
+    var rows = loadLocal("bank_accounts").filter(function (r) { return r.artist_id !== studio.artistId; });
+    saveLocal("bank_accounts", rows.concat([Object.assign({ id: nextLocalId("bank_accounts") }, row)]));
+    bankSaved(maskBank(row));
+}
+
+function bankSaved(masked) {
+    studio.bankBusy = false;
+    studio.bankEditing = false;
+    studio.bank = masked;
+    studio.bankSaved = Date.now();
 }
 
 function leaveStudio() {
@@ -398,6 +571,7 @@ function leaveStudio() {
     studio.saved = false;
     studio.error = "";
     studio.busy = false;
+    resetBank();
 }
 
 /* Trimmed text values from a submitted form, by input name. */
@@ -455,16 +629,21 @@ function saveWork(event) {
     event.preventDefault();
     var form = event.target;
     var v = formValues(form, ["title", "medium", "size", "year"]);
-    v.price = Math.max(0, Math.round(Number(form.elements.price.value) || 0));
-    v.available = form.elements.available.checked;
+    function whole(name) { return Math.max(0, Math.round(Number(form.elements[name].value) || 0)); }
+    v.sell_original = form.elements.sell_original.checked;
+    v.price = whole("price");
+    v.available = !form.elements.original_sold.checked;
+    v.sell_prints = form.elements.sell_prints.checked;
+    v.print_price = whole("print_price");
+    v.prints_available = whole("prints_available");
     v.nudity = form.elements.nudity.checked;
     var file = form.elements.image.files[0] || null;
     var remove = !!(form.elements.remove_image && form.elements.remove_image.checked);
     // the form re-renders while saving; keep what was typed so a failed
     // save doesn't throw it away (a picked file must be picked again)
     studio.draft = Object.assign({}, studio.editing === "new" ? {} : workById(studio.editing), v);
-    if (v.price < MIN_PRICE) {
-        studio.error = "The lowest price a work can be listed at is R" + MIN_PRICE + ".";
+    if (v.sell_original && v.price < MIN_PRICE || v.sell_prints && v.print_price < MIN_PRICE) {
+        studio.error = "The lowest price a work or a print can be listed at is R" + MIN_PRICE + ".";
         return;
     }
     studio.error = "";
@@ -559,7 +738,7 @@ function deleteWork(id) {
    so the cart never points at a work that no longer exists. */
 function workDeleted(id) {
     saveLocal("works", loadLocal("works").filter(function (w) { return w.id !== id; }));
-    cart.items = cart.items.filter(function (row) { return row.work_id !== id; });
+    cart.items = cart.items.filter(function (row) { return row.work_id !== id; });   // both kinds
     persistCart();
     studio.deleting = null;
     if (studio.editing === id) studio.editing = null;

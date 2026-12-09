@@ -21,7 +21,7 @@ strips every call to it.
 | `order` | prices the held works from the catalogue, stores the order `pending`, and starts a Paystack transaction (answers its `authorization_url`) | 5/hour per IP and per session |
 | `payment` | the buyer is back from Paystack: verifies the reference with Paystack, settles the order if paid, answers `paid` / `oversold` / `mismatch` / `processing` / `unpaid` | 30 per 10 min per IP |
 | `paystack-webhook` | Paystack's `charge.success` notice: checks the signature (HMAC-SHA512 with the secret key), settles the order | — (signed) |
-| `studio` | the artist's own `artists` row and `works` (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`) | 120/min per user (staging: per IP) |
+| `studio` | the artist's own `artists` row, `works` and payout account (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`, `bank`, `update_bank`) | 120/min per user (staging: per IP) |
 | `work-image` | a work's photograph (multipart): decode, refuse 300px wide or less (422), resize to 300px wide, JPEG q82, store in `artworks`; or `remove=1` | shares `studio`'s limit |
 
 `studio` and `work-image` decide who the caller is acting as in
@@ -42,7 +42,11 @@ the artist's own login (401 otherwise).
    policies, so the publishable key can read the images but never upload.
    `007` adds `applications`, written by `apply`. `008` adds the nudity review
    to `works` (see below). `009` adds payment status to `orders` and the
-   `mark_order_paid()` function (see [Payments](#payments-paystack)).
+   `mark_order_paid()` function (see [Payments](#payments-paystack)). `010`
+   adds originals and prints to `works` (`sell_original`, `sell_prints`,
+   `print_price`, `prints_available`), `kind` and `quantity` to
+   `order_items`, the private `artist_bank_accounts` table, and teaches
+   `mark_order_paid()` about prints.
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash
@@ -114,9 +118,10 @@ in `ui/comps/studio.js`).
 Buyers pay for the works at checkout; freight is still invoiced by email. The flow is
 `order` → Paystack's payment page → back to the site with `?reference=…` →
 `payment`. Separately, Paystack calls `paystack-webhook`. Both settle through
-`mark_order_paid()` (`db/009_payments.sql`). It runs once per order: it
-checks the amount (in cents) and the currency (`ZAR`), and marks the order
-`paid` and its works sold, or `oversold` / `mismatch`.
+`mark_order_paid()` (`db/009_payments.sql`, updated in `010`). It runs once
+per order: it checks the amount (in cents) and the currency (`ZAR`), then marks the
+order `paid` (originals sold, prints taken off `prints_available`), or
+`oversold` / `mismatch`.
 
 **Setup**, in the Paystack dashboard (Settings → API Keys & Webhooks):
 
@@ -151,13 +156,36 @@ SELECT id, created_at, status, total, paid_cents, fees_cents, channel, reference
 
 **What needs a person:**
 
-- `oversold` — paid, but one of the works sold (or was deleted) first.
-  Refund it in the Paystack dashboard (Transactions → the reference →
-  Refund) and email the buyer. None of the order's works were marked sold.
+- `oversold` — paid, but an original sold, the prints ran out, or a work was
+  deleted first. Refund it in the Paystack dashboard (Transactions → the
+  reference → Refund) and email the buyer. Nothing on the order was marked
+  sold or taken off the print count.
 - `mismatch` — Paystack charged an amount other than `total × 100` cents, or not in ZAR.
   Check it in the dashboard.
 - `pending` for long — the buyer cancelled or never paid. Nothing to do;
   the works stayed available.
+
+## Artists' bank accounts
+
+Artists enter their payout account in the studio (`bank` / `update_bank` in
+`studio`). It lives in `artist_bank_accounts`: RLS on, no policies, no grants
+to `anon` or `authenticated`. The function answers only the last four digits.
+To read it for a payout:
+
+```sql
+SELECT a.name, b.bank, b.account_type, b.account_holder, b.account_number, b.updated_at
+  FROM artist_bank_accounts b JOIN artists a ON a.id = b.artist_id
+  WHERE b.env = 1 ORDER BY a.name;
+```
+
+On staging, as with the rest of the studio, anyone can enter an account for any
+staging artist, so treat staging accounts as test data.
+
+**Next: split payments.** Create a Paystack subaccount for each account,
+store its code in `paystack_subaccount`, and pass a split to
+`/transaction/initialize` so each artist's share (less SAAM's 10%) settles to
+them. Saving new details clears `paystack_subaccount`, so a changed account
+gets a fresh subaccount.
 
 ## Adding an origin
 

@@ -12,9 +12,11 @@ import { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { clientIp, hashIp, json, rateLimited, resolveEnv } from "./common.ts";
 
 export const ARTIST_COLS = "id, name, medium, based, instagram, short, bio";
-export const WORK_COLS = "id, artist_id, title, year, medium, size, price, available, image, nudity, review";
+export const WORK_COLS = "id, artist_id, title, year, medium, size, price, available, " +
+  "sell_original, sell_prints, print_price, prints_available, image, nudity, review";
 
-// The lowest price a work may be listed at, in rands (see the terms).
+// The lowest price a work — its original or a print — may be listed at,
+// in rands (see the terms).
 export const MIN_PRICE = 200;
 
 // What `review` becomes when an artist saves a work. Marked as nudity:

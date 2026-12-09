@@ -8,9 +8,33 @@
 // An env with no Paystack key yet (production, until the live account is
 // verified) keeps the old flow: the order is stored 'invoiced', the answer
 // has no authorization_url, and the gallery invoices by email.
+//
+// The order is `items`: [{ work_id, kind: "original" | "print", qty }].
+// A page from before prints sends `work_ids` instead: originals only.
 
 import { admin, allowedOrigin, clientIp, cors, EMAIL, hashIp, json, rateLimited, resolveEnv, resolveSession, text, validToken } from "../_shared/common.ts";
 import { initialize, secretKey } from "../_shared/paystack.ts";
+
+type Line = { work_id: number; kind: "original" | "print"; qty: number };
+
+// The order's lines, one per (work, kind), or null when malformed.
+function orderLines(body: Record<string, unknown>): Line[] | null {
+  const raw = Array.isArray(body.items) ? body.items
+    : Array.isArray(body.work_ids) ? body.work_ids.map((id) => ({ work_id: id, kind: "original", qty: 1 }))
+    : [];
+  const seen = new Set<string>();
+  const lines: Line[] = [];
+  for (const r of raw as Record<string, unknown>[]) {
+    const kind = r?.kind === "print" ? "print" : r?.kind === "original" ? "original" : null;
+    const qty = kind === "original" ? 1 : Number(r?.qty);
+    if (!kind || !Number.isInteger(r?.work_id) || !Number.isInteger(qty) || qty < 1 || qty > 50) return null;
+    const key = `${r.work_id}:${kind}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    lines.push({ work_id: r.work_id as number, kind, qty });
+  }
+  return lines.length >= 1 && lines.length <= 20 ? lines : null;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
@@ -33,10 +57,9 @@ Deno.serve(async (req) => {
     return json(req, 400, { error: "fields" });
   }
 
-  const ids = Array.isArray(body.work_ids)
-    ? [...new Set(body.work_ids.filter((n) => Number.isInteger(n)))] as number[]
-    : [];
-  if (ids.length === 0 || ids.length > 20) return json(req, 400, { error: "works" });
+  const lines = orderLines(body);
+  if (!lines) return json(req, 400, { error: "works" });
+  const ids = [...new Set(lines.map((l) => l.work_id))];
 
   const db = admin();
   const ipHash = await hashIp(clientIp(req));
@@ -56,14 +79,28 @@ Deno.serve(async (req) => {
     returnUrl.hash = "";
   }
   const { data: works, error: worksError } = await db.from("works")
-    .select("id, title, price, available").in("id", ids).eq("env", env);
+    .select("id, title, price, available, sell_original, sell_prints, print_price, prints_available")
+    .in("id", ids).eq("env", env);
   if (worksError) return json(req, 500, { error: "store" });
 
-  const unavailable = ids.filter((id) => !works!.some((w) => w.id === id && w.available));
-  if (unavailable.length) return json(req, 409, { error: "unavailable", work_ids: unavailable });
+  const byId = new Map(works!.map((w) => [w.id, w]));
+  const unavailable = lines.filter((l) => {
+    const w = byId.get(l.work_id);
+    if (!w) return true;
+    return l.kind === "print"
+      ? !w.sell_prints || w.prints_available < l.qty
+      : !w.sell_original || !w.available;
+  }).map((l) => l.work_id);
+  if (unavailable.length) return json(req, 409, { error: "unavailable", work_ids: [...new Set(unavailable)] });
+
+  const items = lines.map((l) => {
+    const w = byId.get(l.work_id)!;
+    return { work_id: w.id, title: w.title, kind: l.kind, quantity: l.qty,
+             price: l.kind === "print" ? w.print_price : w.price };
+  });
 
   const sessionId = await resolveSession(db, req, body.token, env, ipHash);
-  const total = works!.reduce((sum, w) => sum + w.price, 0);
+  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
   const reference = payable ? `saam-${env}-${crypto.randomUUID()}` : null;
 
@@ -73,7 +110,7 @@ Deno.serve(async (req) => {
   if (error) return json(req, 500, { error: "store" });
 
   const { error: itemsError } = await db.from("order_items").insert(
-    works!.map((w) => ({ order_id: order.id, work_id: w.id, title: w.title, price: w.price })),
+    items.map((i) => ({ order_id: order.id, ...i })),
   );
   if (itemsError) {
     await db.from("orders").delete().eq("id", order.id);

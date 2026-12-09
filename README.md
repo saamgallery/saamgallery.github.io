@@ -167,8 +167,12 @@ works. Production's catalogue started as a copy of staging's, with new ids.
 | `year` | text | year made |
 | `medium` | text | this work's medium, which may differ from the artist's |
 | `size` | text | free text: "140 × 110 cm", "52 cm high" |
-| `price` | integer | rands, unformatted |
-| `available` | boolean | `false` renders as Sold / In a private collection |
+| `sell_original` | boolean | the original is for sale (there is only ever one); default `true`. Rows cached before this field existed count as `true` |
+| `price` | integer | the original's price, rands, unformatted; at least R200 when `sell_original` |
+| `available` | boolean | the original is unsold. `false` renders as "Original · Sold"; set by a paid order or by the artist ("The original has been sold") |
+| `sell_prints` | boolean | prints of the work are for sale; default `false` |
+| `print_price` | integer | one print, rands; at least R200 when `sell_prints` |
+| `prints_available` | integer | prints left to sell; a paid order takes its prints off. `0` renders as "Prints · Sold out" |
 | `nudity` | boolean | marked by the artist as containing nudity; held for the review panel |
 | `review` | text | `none`, `pending`, `approved` or `rejected`; only `none` and `approved` are public |
 | `image` | text, nullable | the photograph: a path in the `artworks` storage bucket (`<env>/<work id>/<uuid>.jpg`) online, or a small JPEG data URL in `dev`. Null → the labelled placeholder frame |
@@ -179,17 +183,41 @@ row shows the first three.
 
 ### `cart_items`
 
-The visitor's held works. One row per held work.
+The visitor's held works: one row per work and kind. Held at most once
+per (`work_id`, `kind`).
 
 | field | type | notes |
 | --- | --- | --- |
 | `id` | integer | primary key |
-| `work_id` | integer | → `works.id`, unique in practice (a work is held once) |
+| `work_id` | integer | → `works.id` |
+| `kind` | text | `original` or `print`; a row without one (saved before prints) is the original |
+| `qty` | integer | prints held, 1 up to the work's `prints_available`; always 1 for the original |
 
-Written on every add and remove, and cleared when a confirmed order is dismissed.
-Deleting a work in the studio also removes any `cart_items` row pointing at it,
-and on load any row whose work has left the catalogue is dropped. Browser only —
+Written on every add, remove and quantity change, and cleared when a confirmed
+order is dismissed. Deleting a work in the studio also removes any `cart_items`
+row pointing at it. On load, and whenever the catalogue arrives, any row that can
+no longer be bought (the work gone, the original sold, the prints sold out) is
+dropped, and print quantities are cut to what is left. Browser only —
 the database never sees a cart, only the `orders` it becomes.
+
+### `bank_accounts` / `artist_bank_accounts`
+
+Where an artist is paid. In the browser (`dev` only) the `bank_accounts` key; in
+the database the private `artist_bank_accounts` table, one row per artist,
+which only the `studio` function reads or writes. The studio only ever shows
+it masked: bank, account type, holder and the last four digits.
+
+| field | type | notes |
+| --- | --- | --- |
+| `id` | integer | primary key |
+| `env` | smallint | DB only: `0` staging, `1` production — its artist's |
+| `artist_id` | integer | → `artists.id`, unique, cascade |
+| `account_holder` | text | |
+| `bank` | text | one of the studio's list (Absa … TymeBank, Other) |
+| `account_number` | text | digits only, 6–16 |
+| `account_type` | text | `cheque`, `savings` or `business` |
+| `paystack_subaccount` | text, nullable | DB only: the Paystack subaccount code, once split payments are set up; cleared whenever the account changes |
+| `created_at`, `updated_at` | timestamptz | DB only |
 
 ### `enquiries` (DB only)
 
@@ -226,7 +254,11 @@ the database never sees a cart, only the `orders` it becomes.
 | `id` | bigint | primary key |
 | `order_id` | bigint | → `orders.id`, cascade |
 | `work_id` | bigint, nullable | → `works.id`, set null if the work is deleted |
-| `title`, `price` | text, integer | snapshot at order time |
+| `kind` | text | `original` or `print` |
+| `quantity` | integer | prints bought; 1 for the original |
+| `title`, `price` | text, integer | snapshot at order time; `price` is for one (the original, or one print) |
+
+`orders.total` is the sum of `price × quantity`.
 
 **Payment (stg / prd).** Checkout charges the works' total through
 **Paystack**; crating, freight and duties are still invoiced by email. The
@@ -234,9 +266,10 @@ the database never sees a cart, only the `orders` it becomes.
 Paystack's payment page. Paystack then notifies `paystack-webhook`, and brings the buyer back
 to the site with `?reference=…`, where the cart asks `payment` how it went.
 Whichever arrives first settles the order through the `mark_order_paid()` SQL
-function, which marks the order `paid` **and its works sold**
-(`available = false`). It does this once, with locks, so two buyers paying for one work
-can't both get it: the later one becomes `oversold`, for the gallery to
+function. It marks the order `paid`, **marks each original bought as sold**
+(`available = false`) and **takes each print bought off `prints_available`**.
+It does this once, with locks, so two buyers can't both get the one original
+or the last prints: whoever pays later becomes `oversold`, for the gallery to
 refund. Staging uses Paystack's **test** key and production the **live** key,
 so staging never takes real money. A checkout that is cancelled or abandoned
 stays `pending` and leaves the works available. No card details reach SAAM.
@@ -255,8 +288,15 @@ agent, `first_seen`/`last_seen`), one `page_views` row per load
 
 `ui/comps/studio.js`, reached from **Artist studio** in the footer, is where an
 artist maintains their own record: their `artists` row (name, Instagram,
-medium, city, the home-page line, the bio) and full create/edit/delete of their
-`works` rows. Changes show on the public pages straight away.
+medium, city, the home-page line, the bio), full create/edit/delete of their
+`works` rows, and their payout bank account. Changes show on the public pages straight away.
+
+- **What a work sells.** *Selling the original* asks for its price and has
+  *The original has been sold*. *Selling prints* asks for a print's price and
+  how many are left. Unticking either hides its fields. A work may sell both, one
+  or neither ("Not for sale"). Every price is at least R200.
+- **Payouts.** Account holder, bank, account number and account type. Once
+  saved it is shown masked, and *Change bank details* replaces it.
 
 - **prd** — the artist must sign in with email and password (Supabase Auth
   over plain `fetch`; tokens in `localStorage["studio_auth"]`, refreshed before

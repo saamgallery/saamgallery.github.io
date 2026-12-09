@@ -5,32 +5,62 @@
    invoiced by the gallery afterwards. Offline, the order is only
    acknowledged in the browser. */
 
-function inCart(workId) {
-    return cart.items.some(function (row) { return row.work_id === workId; });
+/* A cart row: { id, work_id, kind: "original" | "print", qty }. Rows
+   saved before prints existed have no kind: they hold the original. */
+function rowKind(row) { return row.kind === "print" ? "print" : "original"; }
+function rowQty(row)  { return rowKind(row) === "print" ? Math.max(1, row.qty || 1) : 1; }
+
+function cartRow(workId, kind) {
+    return cart.items.filter(function (row) {
+        return row.work_id === workId && rowKind(row) === kind;
+    })[0];
 }
 
-/* The add-to-collection button, shared with the artist list and the
-   lightbox: three states — sold, already held, addable. */
-function addButton(work, classes) {
-    if (!work.available) {
-        return '<span class="' + classes + ' btn--ghost btn--muted">Sold</span>';
+/* The add buttons, shared with the artist list and the lightbox: one for
+   the original and one for prints, each sold (out), already held, or
+   addable. A work that sells neither has none. */
+function addButtons(work, classes) {
+    var out = "";
+    if (sellsOriginal(work)) out += addButton(work, classes, "original");
+    if (sellsPrints(work)) out += addButton(work, classes, "print");
+    return out;
+}
+
+function addButton(work, classes, kind) {
+    var print = kind === "print";
+    if (!offerOpen(work, kind)) {
+        return '<span class="' + classes + ' btn--ghost btn--muted">' +
+                   (print ? "Prints sold out" : "Original sold") + '</span>';
     }
-    if (inCart(work.id)) {
-        return '<span class="' + classes + ' btn--held">In collection</span>';
+    if (cartRow(work.id, kind)) {
+        return '<span class="' + classes + ' btn--held">' +
+                   (print ? "Print in collection" : "Original in collection") + '</span>';
     }
-    return '<span class="' + classes + ' btn--solid" onclick="addToCart(' + work.id + ')">' +
-               'Add to collection</span>';
+    return '<span class="' + classes + ' btn--solid" onclick="addToCart(' + work.id + ', \'' + kind + '\')">' +
+               (print ? "Add a print" : "Add the original") + '</span>';
 }
 
 function cartLine(row) {
     var work = workById(row.work_id);
     if (!work) return "";
     var a = artistOf(work);
+    var kind = rowKind(row), qty = rowQty(row);
+    var what = kind === "print"
+        ? 'Print &middot; ' + rand(work.print_price) + (qty > 1 ? ' &times; ' + qty : '')
+        : 'Original &middot; ' + rand(work.price);
+    var stepper = kind === "print"
+        ? '<span class="cart__qty">' +
+              '<span class="cart__step" onclick="changeQty(' + row.id + ', -1)">&minus;</span>' +
+              '<span>' + qty + '</span>' +
+              '<span class="cart__step" onclick="changeQty(' + row.id + ', 1)">+</span>' +
+          '</span>'
+        : '';
     return '<div class="cart__line">' +
                '<div class="cart__thumb">' + frame(work, "64px", "default") + '</div>' +
                '<div>' +
                    '<p class="cart__title">' + esc(work.title) + '</p>' +
-                   '<p class="cart__sub">' + esc(a ? a.name : "") + ' &middot; ' + priceLabel(work) + '</p>' +
+                   '<p class="cart__sub">' + esc(a ? a.name : "") + ' &middot; ' + what + '</p>' +
+                   stepper +
                '</div>' +
                '<span class="cart__remove" onclick="removeFromCart(' + row.id + ')">Remove</span>' +
            '</div>';
@@ -53,7 +83,7 @@ function cartBody(state) {
 
     if (state.stage === "checkout") {
         return '<form class="form" onsubmit="placeOrder(event)">' +
-                   '<p class="cart__sub">' + state.items.length + ' work(s) &middot; ' + cartTotal() + '</p>' +
+                   '<p class="cart__sub">' + cartCount() + ' item(s) &middot; ' + cartTotal() + '</p>' +
                    '<input required name="name" placeholder="Full name" autocomplete="name">' +
                    '<input required name="email" type="email" placeholder="Email" autocomplete="email">' +
                    '<input required name="address" placeholder="Shipping address" autocomplete="street-address">' +
@@ -128,24 +158,54 @@ var cart = mount(
 function cartTotal() {
     return rand(cart.items.reduce(function (sum, row) {
         var work = workById(row.work_id);
-        return sum + (work ? work.price : 0);
+        return sum + (work ? unitPrice(work, rowKind(row)) * rowQty(row) : 0);
     }, 0));
+}
+
+/* Pieces held: an original counts one, prints count their quantity. */
+function cartCount() {
+    return cart.items.reduce(function (n, row) { return n + rowQty(row); }, 0);
 }
 
 /* Every mutation writes the model back to its localStorage key, then
    nudges the header — the two mounts stay in step through the data. */
 function persistCart() {
     saveLocal("cart_items", cart.items);
-    header.count = cart.items.length;
+    header.count = cartCount();
 }
 
-function addToCart(workId) {
+function addToCart(workId, kind) {
+    kind = kind === "print" ? "print" : "original";
     var work = workById(workId);
-    if (!work || !work.available || inCart(workId)) return;
-    cart.items = cart.items.concat([{ id: nextLocalId("cart_items"), work_id: workId }]);
+    if (!work || !offerOpen(work, kind) || cartRow(workId, kind)) return;
+    cart.items = cart.items.concat([{ id: nextLocalId("cart_items"), work_id: workId, kind: kind, qty: 1 }]);
     persistCart();
     cart.stage = "cart";
     cart.open = true;
+}
+
+/* More or fewer prints of one work: at least one, at most what is left. */
+function changeQty(rowId, delta) {
+    cart.items = cart.items.map(function (row) {
+        if (row.id !== rowId) return row;
+        var work = workById(row.work_id);
+        var most = work ? Math.max(1, work.prints_available || 1) : 1;
+        return Object.assign({}, row, { qty: Math.min(most, Math.max(1, rowQty(row) + delta)) });
+    });
+    persistCart();
+}
+
+/* Rows still buyable, with print quantities trimmed to what is left —
+   run whenever the catalogue changes. */
+function liveCartItems(rows) {
+    return rows.filter(function (row) {
+        var work = workById(row.work_id);
+        return work && offerOpen(work, rowKind(row));
+    }).map(function (row) {
+        if (rowKind(row) !== "print") return row;
+        var left = workById(row.work_id).prints_available;
+        return Object.assign({}, row, { kind: "print", qty: Math.min(rowQty(row), left) });
+    });
 }
 
 function removeFromCart(rowId) {
@@ -181,7 +241,9 @@ function placeOrder(event) {
     cart.busy = true;
     callFunction("order", {
         token: sessionToken(), env: DB_ENV,
-        work_ids: cart.items.map(function (row) { return row.work_id; }),
+        items: cart.items.map(function (row) {
+            return { work_id: row.work_id, kind: rowKind(row), qty: rowQty(row) };
+        }),
         name: f.name.value, email: f.email.value, address: f.address.value,
         city: f.city.value, country: f.country.value, website: f.website.value,
         return_url: document.baseURI
@@ -201,8 +263,9 @@ function placeOrder(event) {
                 var w = workById(id);
                 return w ? w.title : "one work";
             }).join(", ");
+            // the fresh catalogue drops what has sold and trims print counts
             loadCatalogue().then(showSite);
-            cart.error = "No longer available: " + gone + ". Remove it to continue.";
+            cart.error = "No longer available as held: " + gone + ". Check your collection and try again.";
             return;
         }
         cart.error = err && err.status === 429
