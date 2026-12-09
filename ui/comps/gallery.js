@@ -58,8 +58,8 @@ function galleryJoin() {
                '<div class="join__inner">' +
                    '<p class="eyebrow">For artists</p>' +
                    '<h2 class="join__title">Exhibit your work at SAAM</h2>' +
-                   '<p class="join__lede">Hang your work in a curated virtual gallery and reach ' +
-                   'collectors worldwide. Start free, with up to 64 works on the wall.</p>' +
+                   '<p class="join__lede">Exhibit your work, with a community, in a curated virtual ' +
+                   'gallery and reach a large base of collectors.</p>' +
                    '<div class="join__actions">' +
                        '<a class="btn btn--solid" href="apply" onclick="return follow(event, function () { openApply(); })">Join</a>' +
                        '<a class="btn btn--ghost" href="pricing" onclick="return follow(event, openPricing)">See pricing</a>' +
