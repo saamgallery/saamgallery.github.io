@@ -17,7 +17,7 @@ var SAMPLE_COUNT = 4;
 var sampleIds = [];
 
 function sampleWorks() {
-    var works = loadLocal("works");
+    var works = loadLocal("works").filter(onWall);
     var byId = {};
     works.forEach(function (w) { byId[w.id] = w; });
     sampleIds = sampleIds.filter(function (id) { return byId[id]; });
@@ -52,6 +52,22 @@ function gallerySamples() {
            '</section>';
 }
 
+/* The call to artists: join the wall, on either package. */
+function galleryJoin() {
+    return '<section class="join">' +
+               '<div class="join__inner">' +
+                   '<p class="eyebrow">For artists</p>' +
+                   '<h2 class="join__title">Exhibit your work at SAAM</h2>' +
+                   '<p class="join__lede">Exhibit your work, with a community, in a curated virtual ' +
+                   'gallery and reach a large base of collectors.</p>' +
+                   '<div class="join__actions">' +
+                       '<a class="btn btn--solid" href="apply" onclick="return follow(event, function () { openApply(); })">Join</a>' +
+                       '<a class="btn btn--ghost" href="pricing" onclick="return follow(event, openPricing)">See pricing</a>' +
+                   '</div>' +
+               '</div>' +
+           '</section>';
+}
+
 function galleryArtists(artists) {
     if (!artists.length) return "";
     return '<section class="roster">' +
@@ -68,7 +84,7 @@ function galleryArtists(artists) {
 
 function galleryTemplate(state) {
     if (!state.visible) return "";
-    return galleryHero() + gallerySamples() + galleryArtists(state.artists);
+    return galleryHero() + gallerySamples() + galleryJoin() + galleryArtists(state.artists);
 }
 
 var gallery = mount(

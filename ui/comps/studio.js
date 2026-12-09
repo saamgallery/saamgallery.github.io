@@ -16,7 +16,7 @@ function studioPicker() {
         return '<div class="list__row studio__pick">' +
                    '<p class="list__title">' + esc(a.name) + '</p>' +
                    '<p class="list__meta">' + esc(a.medium) + ' &middot; ' + esc(a.based) + '</p>' +
-                   '<p class="list__price">' + worksOf(a.id).length + ' works</p>' +
+                   '<p class="list__price">' + worksOf(a.id, true).length + ' works</p>' +
                    '<div class="list__actions">' +
                        '<span class="btn btn--ghost" onclick="enterStudio(' + a.id + ')">Open studio</span>' +
                    '</div>' +
@@ -77,9 +77,28 @@ function studioImageField(work) {
                '<span class="eyebrow">Photograph</span>' +
                (src ? '<img class="studio__image-current" src="' + esc(src) + '" alt="">' : '') +
                '<input type="file" name="image" accept="image/jpeg,image/png">' +
-               '<span class="studio__hint">JPEG or PNG. It is scaled to 1600 pixels on its long side.</span>' +
+               '<span class="studio__hint">A high-quality JPEG or PNG, more than ' + IMAGE_WIDTH + ' pixels wide. ' +
+                   'To discourage copying, it is resized to ' + IMAGE_WIDTH + ' pixels wide.</span>' +
                (src ? '<label class="studio__check"><input type="checkbox" name="remove_image"> Remove the photograph</label>' : '') +
            '</div>';
+}
+
+/* The terms' listing rules, mirrored in the `studio` function: the
+   lowest price a work may be listed at, and the nudity review fee. */
+var MIN_PRICE = 200;
+var REVIEW_FEE = 50;
+
+/* Every photograph is stored this many pixels wide, to discourage
+   copying, so an upload must be wider than this (`work-image` stores
+   and checks the same). */
+var IMAGE_WIDTH = 300;
+
+/* The review state a saved work takes (as _shared/artist.ts does it
+   online): marked as nudity → held for the panel unless already
+   approved; not marked → public, unless the panel turned it down. */
+function nextReview(nudity, current) {
+    if (nudity) return current === "approved" ? "approved" : "pending";
+    return current === "rejected" ? "rejected" : "none";
 }
 
 /* The add/edit form for a work; a blank `work` means a new one. */
@@ -94,19 +113,38 @@ function studioWorkForm(work) {
                '</div>' +
                '<div class="form__pair">' +
                    studioField("Year", "year", work.year, 'required inputmode="numeric"') +
-                   studioField("Price (rands)", "price", work.price, 'required type="number" min="0" step="1"') +
+                   studioField("Price (rands, at least R" + MIN_PRICE + ")", "price", work.price,
+                       'required type="number" min="' + MIN_PRICE + '" step="1"') +
                '</div>' +
                '<label class="studio__check">' +
                    '<input type="checkbox" name="available"' + (work.available ? " checked" : "") + '> ' +
                    'Available to acquire' +
                '</label>' +
+               '<div class="studio__field">' +
+                   '<label class="studio__check">' +
+                       '<input type="checkbox" name="nudity"' + (work.nudity ? " checked" : "") + '> ' +
+                       'Contains nudity: send to the review panel' +
+                   '</label>' +
+                   '<span class="studio__hint">An independent panel reviews the work before it is shown, ' +
+                   'for R' + REVIEW_FEE + ' per work. A new photograph is reviewed again. Not marking nudity ' +
+                   'may lead to penalties or removal; see the <a href="terms" target="_blank">terms</a>.</span>' +
+               '</div>' +
                studioImageField(work) +
+               // while a work form is open, its errors show here, by the button
+               (studio.error ? '<p class="studio__error">' + esc(studio.error) + '</p>' : '') +
                '<div class="studio__actions">' +
                    '<button class="btn btn--solid" type="submit"' + (studio.busy ? " disabled" : "") + '>' +
                        (studio.busy ? "Saving&hellip;" : isNew ? "Add work" : "Save work") + '</button>' +
                    '<span class="btn btn--ghost" onclick="cancelWork()">Cancel</span>' +
                '</div>' +
            '</form>';
+}
+
+/* The nudity review's state, where it keeps a work off the wall. */
+function reviewLabel(work) {
+    return work.review === "pending" ? ' &middot; <span class="accent">Awaiting review</span>'
+         : work.review === "rejected" ? ' &middot; <span class="form__error">Not approved</span>'
+         : "";
 }
 
 function studioWorkRow(work, state) {
@@ -122,7 +160,7 @@ function studioWorkRow(work, state) {
     return '<div class="list__row">' +
                '<p class="list__title">' + esc(work.title) + '</p>' +
                '<p class="list__meta">' + workMeta(work) + '</p>' +
-               '<p class="list__price">' + priceLabel(work) + '</p>' +
+               '<p class="list__price">' + priceLabel(work) + reviewLabel(work) + '</p>' +
                '<div class="list__actions">' + actions + '</div>' +
            '</div>';
 }
@@ -152,13 +190,13 @@ function studioTemplate(state) {
 
     var a = loadLocal("artists").filter(function (row) { return row.id === state.artistId; })[0];
     if (!a) return "";
-    var works = worksOf(a.id);
+    var works = worksOf(a.id, true);
 
     return '<div class="fade studio">' +
                '<section class="artist__head">' +
                    '<span class="back" onclick="leaveStudio()">' +
                        (STAGING ? backArrow() + "Switch artist" : "Sign out") + '</span>' +
-                   (state.error ? '<p class="studio__error">' + esc(state.error) + '</p>' : '') +
+                   (state.error && !state.editing ? '<p class="studio__error">' + esc(state.error) + '</p>' : '') +
                    '<div class="artist__head-grid">' +
                        '<div>' +
                            '<p class="eyebrow studio__eyebrow">Studio</p>' +
@@ -242,7 +280,7 @@ function accessToken() {
    down again and stores it; no file means remove it. The browser first
    brings it to 2400px so a phone photo isn't 10 MB on the wire. */
 function workImageCall(workId, file) {
-    var prepared = file ? shrinkImage(file, 2400, 0.9) : Promise.resolve(null);
+    var prepared = file ? shrinkImage(file, 1200, 0.9) : Promise.resolve(null);
     return Promise.all([prepared, STAGING ? null : accessToken()]).then(function (got) {
         var form = new FormData();
         form.append("work_id", workId);
@@ -289,6 +327,8 @@ function studioFailed(err) {
     }
     studio.error = status === 403 ? "This login is not linked to an artist yet. Ask the gallery to link it."
                  : status === 429 ? "Too many changes at once. Wait a minute and try again."
+                 : status === 422 ? "That photograph is too small. Use a high-quality one more than " +
+                                    IMAGE_WIDTH + " pixels wide."
                  : status === 415 || status === 413 ? "That photograph could not be used. Try a JPEG or PNG."
                  : "That did not save. Check your connection and try again.";
 }
@@ -399,12 +439,14 @@ function newWork() {
 }
 
 function editWork(id) {
+    studio.error = "";
     studio.draft = null;
     studio.deleting = null;
     studio.editing = id;
 }
 
 function cancelWork() {
+    studio.error = "";
     studio.draft = null;
     studio.editing = null;
 }
@@ -415,14 +457,36 @@ function saveWork(event) {
     var v = formValues(form, ["title", "medium", "size", "year"]);
     v.price = Math.max(0, Math.round(Number(form.elements.price.value) || 0));
     v.available = form.elements.available.checked;
+    v.nudity = form.elements.nudity.checked;
     var file = form.elements.image.files[0] || null;
     var remove = !!(form.elements.remove_image && form.elements.remove_image.checked);
     // the form re-renders while saving; keep what was typed so a failed
     // save doesn't throw it away (a picked file must be picked again)
     studio.draft = Object.assign({}, studio.editing === "new" ? {} : workById(studio.editing), v);
+    if (v.price < MIN_PRICE) {
+        studio.error = "The lowest price a work can be listed at is R" + MIN_PRICE + ".";
+        return;
+    }
     studio.error = "";
     studio.busy = true;
 
+    // the photograph is checked before anything is saved
+    (file ? imageWidth(file) : Promise.resolve(Infinity)).then(function (width) {
+        if (width <= IMAGE_WIDTH) {
+            studio.busy = false;
+            studio.error = "That photograph is too small (" + width + " pixels wide). " +
+                "Use a high-quality one more than " + IMAGE_WIDTH + " pixels wide.";
+            return;
+        }
+        storeWork(v, file, remove);
+    }, function () {
+        studio.busy = false;
+        studio.error = "That photograph could not be read. Try a JPEG or PNG.";
+    });
+}
+
+/* Save the work's fields, then its photograph (or its removal). */
+function storeWork(v, file, remove) {
     //online-start
     var call = studio.editing === "new"
         ? studioCall("create_work", { work: v })
@@ -438,17 +502,19 @@ function saveWork(event) {
     // Offline: the photo is kept as a small data URL in localStorage,
     // which holds only a few megabytes — hence the modest size.
     var id = studio.editing === "new" ? nextLocalId("works") : studio.editing;
-    var image = file ? shrinkImage(file, 900, 0.75).then(blobToDataUrl)
+    var image = file ? shrinkImage(file, IMAGE_WIDTH, 0.85).then(blobToDataUrl)
               : Promise.resolve(remove ? null : undefined);
     image.then(function (src) {
         var works = loadLocal("works");
         if (studio.editing === "new") {
-            works.push(Object.assign({ id: id, artist_id: studio.artistId }, v, { image: src || null }));
+            works.push(Object.assign({ id: id, artist_id: studio.artistId }, v,
+                { image: src || null, review: nextReview(v.nudity, null) }));
         } else {
             works = works.map(function (w) {
                 if (w.id !== id) return w;
-                var next = Object.assign({}, w, v);
+                var next = Object.assign({}, w, v, { review: nextReview(v.nudity, w.review) });
                 if (src !== undefined) next.image = src;
+                if (src && v.nudity) next.review = "pending";
                 return next;
             });
         }

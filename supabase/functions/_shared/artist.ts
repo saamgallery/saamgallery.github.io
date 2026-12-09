@@ -12,7 +12,19 @@ import { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { clientIp, hashIp, json, rateLimited, resolveEnv } from "./common.ts";
 
 export const ARTIST_COLS = "id, name, medium, based, instagram, short, bio";
-export const WORK_COLS = "id, artist_id, title, year, medium, size, price, available, image";
+export const WORK_COLS = "id, artist_id, title, year, medium, size, price, available, image, nudity, review";
+
+// The lowest price a work may be listed at, in rands (see the terms).
+export const MIN_PRICE = 200;
+
+// What `review` becomes when an artist saves a work. Marked as nudity:
+// held for the panel, unless the panel already approved it. Not
+// marked: public, except that a rejection stands until the gallery
+// clears it (unticking the box does not undo the panel's decision).
+export function nextReview(nudity: boolean, current: string | null): string {
+  if (nudity) return current === "approved" ? "approved" : "pending";
+  return current === "rejected" ? "rejected" : "none";
+}
 
 export type Artist = { id: number; [key: string]: unknown };
 

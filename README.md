@@ -17,7 +17,7 @@ and merging into `main` also ships it to production —
 ```bash
 make dev    # offline build → ui/dist/index.html (+ ui/dist/img)
 make stg    # online build against Supabase, for the staging site
-make prd    # online build for production (saamgallery.github.io)
+make prd    # online build for production (saam.gallery)
 make clean  # remove the output
 ```
 
@@ -134,8 +134,9 @@ is private (RLS on, no policies) and written only by the edge functions.
 `rate_limits` and `order_items` (which belongs to an env-stamped order). Each
 build reads and writes only its own rows: the catalogue fetch filters
 `env=eq.<DB_ENV>`, and the edge functions scope every lookup and insert to the
-caller's env, taken from the origin (custom domains) or the build's `DB_ENV`
-stamp (on github.io, where both builds share an origin). So the two
+caller's env, taken from the origin (`staging.saam.gallery` → 0,
+`saam.gallery` → 1), falling back to the build's `DB_ENV` stamp for any other
+origin (Live Server, or the old github.io address). So the two
 environments have **separate catalogues**: an artist's edit on staging never
 reaches the live site, and an order or enquiry can only name its own env's
 works. Production's catalogue started as a copy of staging's, with new ids.
@@ -168,6 +169,8 @@ works. Production's catalogue started as a copy of staging's, with new ids.
 | `size` | text | free text: "140 × 110 cm", "52 cm high" |
 | `price` | integer | rands, unformatted |
 | `available` | boolean | `false` renders as Sold / In a private collection |
+| `nudity` | boolean | marked by the artist as containing nudity; held for the review panel |
+| `review` | text | `none`, `pending`, `approved` or `rejected`; only `none` and `approved` are public |
 | `image` | text, nullable | the photograph: a path in the `artworks` storage bucket (`<env>/<work id>/<uuid>.jpg`) online, or a small JPEG data URL in `dev`. Null → the labelled placeholder frame |
 | `created_at`, `updated_at` | timestamptz | DB only |
 
@@ -268,6 +271,9 @@ Every view has its own path, so an artist or a single work can be linked to:
 | `/thandi-mokoena` | an artist |
 | `/thandi-mokoena/afternoon-held` | that artist's page with the work open |
 | `/studio` | the studio (picker on staging, sign-in on production) |
+| `/pricing` | the two packages for artists (Free and Unlimited) |
+| `/apply` | the application form; a package's Join button opens it with that package chosen |
+| `/terms` | the terms and conditions, linked from the footer |
 
 - **Slugs** come from the artist's name and the work's title. If two works by
   one artist share a title, the later one (by id) gets `-2`. Renaming an artist
@@ -278,9 +284,8 @@ Every view has its own path, so an artist or a single work can be linked to:
   path; closing a work steps back, so Close and the Back button agree. Page
   titles follow the view.
 - **Base path** — each build writes a `<base href>`: `/ui/dist/` for `dev`
-  (Live Server at the repo root), `/staging.saamgallery/` for `stg` (the
-  github.io project site), `/` for `prd`. Override with `make stg BASE=/` once
-  staging has its own domain.
+  (Live Server at the repo root), `/` for `stg` and `prd`, which are served
+  from the root of `staging.saam.gallery` and `saam.gallery`.
 - **GitHub Pages has no routing**, so the build also publishes the page as
   `404.html`, which Pages serves for any path without a file. Two effects: deep
   links work everywhere on Pages, but they arrive with HTTP status 404, which
@@ -296,14 +301,15 @@ Every view has its own path, so an artist or a single work can be linked to:
 Artists add a photograph to a work from the studio's work form. `frame()` in
 `ui/layout.js` shows it, or the labelled placeholder frame when there is none.
 
-- **stg / prd** — the browser first scales the photo to 2400px (applying its
-  EXIF rotation, so phone pictures stand upright) to keep the upload small,
-  then posts it to the `work-image` edge function. The function decodes it,
-  scales it to **1600px on the long side**, re-encodes it as **JPEG (quality
-  82)**, and stores it in the public `artworks` bucket under a fresh name
+- **stg / prd** — the browser checks the photo is more than 300px wide, then
+  scales it to at most 1200px wide (applying its EXIF rotation, so phone
+  pictures stand upright) to keep the upload small, and posts it to the
+  `work-image` edge function. The function decodes it, refuses one 300px wide
+  or less (422), resizes it to **300px wide** (to discourage copying, as the
+  terms say), re-encodes it as **JPEG (quality 82)**, and stores it in the public `artworks` bucket under a fresh name
   (so no cache serves an old picture). It deletes the image it replaces, and
   deleting a work deletes its image.
-- **dev** — no back end, so the photo is scaled to 900px in the browser and kept
+- **dev** — no back end, so the photo is scaled to 300px wide in the browser and kept
   as a data URL in `localStorage` (which holds only a few MB in all).
 
 ## Deployment
@@ -362,18 +368,39 @@ itself: `configure-pages` with `enablement: true` was tried and the Actions
 
 After these, pushes deploy unattended and merges to `main` reach production.
 
+**Custom domains** — staging at `staging.saam.gallery`, production at
+`saam.gallery`. Staging must have its own domain before production gets
+`saam.gallery`: an org's `<org>.github.io` domain also carries that org's
+project sites, so without one staging would be served at
+`saam.gallery/staging.saamgallery/`, where the edge functions would take it
+for production (env from the origin).
+
+1. **DNS, at the registrar.** Leave `MX` and other non-web records alone.
+   - `saam.gallery` → four `A` records: `185.199.108.153`, `185.199.109.153`,
+     `185.199.110.153`, `185.199.111.153` (optionally the `AAAA`s
+     `2606:50c0:8000::153` … `8003::153`).
+   - `www.saam.gallery` → `CNAME` `saamgallery.github.io.`
+   - `staging.saam.gallery` → `CNAME` `saamgallery.github.io.`
+2. **Staging repo → Settings → Pages → Custom domain:** `staging.saam.gallery`.
+3. **Production repo → Settings → Pages → Custom domain:** `saam.gallery`.
+   GitHub then redirects `saamgallery.github.io` and `www.saam.gallery` to it.
+4. **Enforce HTTPS** on both, once GitHub has issued the certificates.
+5. **Optional: verify the domain** for the org (org Settings → Pages →
+   Verified domains, a `TXT` record), so no other GitHub account can claim
+   `saam.gallery` or its subdomains.
+
+The builds write the same hostnames into `ui/dist/CNAME`; an Actions deploy
+ignores that file, so Settings is what counts.
+
 ## Where this goes next
 
 In rough order, each step earning its place before it is taken:
 
 1. **Photographs** of the works, replacing the placeholder frames.
-2. **Custom domains** — `saam.gallery` on production, `staging.saam.gallery`
-   here, each written into the build output as a `CNAME`. The edge functions
-   then take env from the origin, which the browser can't spoof.
-   Until then both builds share the `saamgallery.github.io` origin (staging is
-   its `/staging.saamgallery/` project path), so env comes from the build
-   stamp, and the browser's `localStorage` (catalogue cache, held works) is
-   shared between them.
+2. **Retire the github.io origin** — once `saam.gallery` and
+   `staging.saam.gallery` are confirmed live, drop
+   `https://saamgallery.github.io` from `ALLOWED_ORIGINS` in
+   `supabase/functions/_shared/common.ts` and redeploy the functions.
 
 See `.claude/skills/unframe/SKILL.md` for how each of those is done.
 
