@@ -77,8 +77,8 @@ function studioImageField(work) {
                '<span class="eyebrow">Photograph</span>' +
                (src ? '<img class="studio__image-current" src="' + esc(src) + '" alt="">' : '') +
                '<input type="file" name="image" accept="image/jpeg,image/png">' +
-               '<span class="studio__hint">JPEG or PNG, at least ' + MIN_IMAGE_EDGE + ' pixels on its long side, ' +
-                   'sharp and not pixelated. It is scaled to 1600 pixels.</span>' +
+               '<span class="studio__hint">A high-quality JPEG or PNG, more than ' + IMAGE_WIDTH + ' pixels wide. ' +
+                   'To discourage copying, it is resized to ' + IMAGE_WIDTH + ' pixels wide.</span>' +
                (src ? '<label class="studio__check"><input type="checkbox" name="remove_image"> Remove the photograph</label>' : '') +
            '</div>';
 }
@@ -88,9 +88,10 @@ function studioImageField(work) {
 var MIN_PRICE = 200;
 var REVIEW_FEE = 50;
 
-/* The smallest a work's photograph may be, in pixels on its long side,
-   so it is never shown pixelated (also checked in `work-image`). */
-var MIN_IMAGE_EDGE = 1200;
+/* Every photograph is stored this many pixels wide, to discourage
+   copying, so an upload must be wider than this (`work-image` stores
+   and checks the same). */
+var IMAGE_WIDTH = 300;
 
 /* The review state a saved work takes (as _shared/artist.ts does it
    online): marked as nudity → held for the panel unless already
@@ -279,7 +280,7 @@ function accessToken() {
    down again and stores it; no file means remove it. The browser first
    brings it to 2400px so a phone photo isn't 10 MB on the wire. */
 function workImageCall(workId, file) {
-    var prepared = file ? shrinkImage(file, 2400, 0.9) : Promise.resolve(null);
+    var prepared = file ? shrinkImage(file, 1200, 0.9) : Promise.resolve(null);
     return Promise.all([prepared, STAGING ? null : accessToken()]).then(function (got) {
         var form = new FormData();
         form.append("work_id", workId);
@@ -326,8 +327,8 @@ function studioFailed(err) {
     }
     studio.error = status === 403 ? "This login is not linked to an artist yet. Ask the gallery to link it."
                  : status === 429 ? "Too many changes at once. Wait a minute and try again."
-                 : status === 422 ? "That photograph is too small. Use one at least " + MIN_IMAGE_EDGE +
-                                    " pixels on its long side, so the work is not shown pixelated."
+                 : status === 422 ? "That photograph is too small. Use a high-quality one more than " +
+                                    IMAGE_WIDTH + " pixels wide."
                  : status === 415 || status === 413 ? "That photograph could not be used. Try a JPEG or PNG."
                  : "That did not save. Check your connection and try again.";
 }
@@ -470,11 +471,11 @@ function saveWork(event) {
     studio.busy = true;
 
     // the photograph is checked before anything is saved
-    (file ? imageEdge(file) : Promise.resolve(Infinity)).then(function (edge) {
-        if (edge < MIN_IMAGE_EDGE) {
+    (file ? imageWidth(file) : Promise.resolve(Infinity)).then(function (width) {
+        if (width <= IMAGE_WIDTH) {
             studio.busy = false;
-            studio.error = "That photograph is too small (" + edge + " pixels on its long side). " +
-                "Use one at least " + MIN_IMAGE_EDGE + " pixels on its long side, so the work is not shown pixelated.";
+            studio.error = "That photograph is too small (" + width + " pixels wide). " +
+                "Use a high-quality one more than " + IMAGE_WIDTH + " pixels wide.";
             return;
         }
         storeWork(v, file, remove);
@@ -501,7 +502,7 @@ function storeWork(v, file, remove) {
     // Offline: the photo is kept as a small data URL in localStorage,
     // which holds only a few megabytes — hence the modest size.
     var id = studio.editing === "new" ? nextLocalId("works") : studio.editing;
-    var image = file ? shrinkImage(file, 900, 0.75).then(blobToDataUrl)
+    var image = file ? shrinkImage(file, IMAGE_WIDTH, 0.85).then(blobToDataUrl)
               : Promise.resolve(remove ? null : undefined);
     image.then(function (src) {
         var works = loadLocal("works");

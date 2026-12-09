@@ -183,19 +183,17 @@ function frame(work, cssHeight, cursor) {
     return '<div class="frame" style="height:' + cssHeight + ';cursor:' + cursor + '">' + inner + '</div>';
 }
 
-/* Scale a picked photo down in the browser and re-encode it as JPEG.
-   createImageBitmap applies the photo's EXIF rotation, so phone
-   pictures arrive upright. */
-/* The long side of a picked image, in pixels. */
-function imageEdge(file) {
-    return createImageBitmap(file).then(function (bitmap) {
-        return Math.max(bitmap.width, bitmap.height);
-    });
+/* The width of a picked image, in pixels, as it stands upright. */
+function imageWidth(file) {
+    return createImageBitmap(file).then(function (bitmap) { return bitmap.width; });
 }
 
-function shrinkImage(file, maxEdge, quality) {
+/* Scale a picked photo down to at most `maxWidth` pixels wide in the
+   browser and re-encode it as JPEG. createImageBitmap applies the
+   photo's EXIF rotation, so phone pictures arrive upright. */
+function shrinkImage(file, maxWidth, quality) {
     return createImageBitmap(file).then(function (bitmap) {
-        var scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+        var scale = Math.min(1, maxWidth / bitmap.width);
         var canvas = document.createElement("canvas");
         canvas.width = Math.round(bitmap.width * scale);
         canvas.height = Math.round(bitmap.height * scale);

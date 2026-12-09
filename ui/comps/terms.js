@@ -21,8 +21,10 @@ var TERMS = [
     ]],
     ["Listing rules", [
         "Every work must be listed at R200 or more.",
-        "Each photograph must show the work clearly and truthfully: in focus, well lit and not pixelated, " +
-        "and at least 1200 pixels on its longest side. " +
+        "Photographs and images of works must be of high quality: sharp, well lit, true to the work\u2019s " +
+        "colours and showing the whole work. To discourage copying, every image is resized to 300 pixels " +
+        "wide when it is uploaded, so the image you provide must be more than 300 pixels wide and of high " +
+        "quality. SAAM may remove a work whose images are not.",
         "The title, medium, size and year must describe the work accurately.",
         "Works may not be sexual, violent or illegal, and may not promote hatred, harassment or harm. " +
         "SAAM decides whether a work meets these rules."
