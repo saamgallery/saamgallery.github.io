@@ -213,10 +213,12 @@ it masked: bank, account type, holder and the last four digits.
 | `env` | smallint | DB only: `0` staging, `1` production — its artist's |
 | `artist_id` | integer | → `artists.id`, unique, cascade |
 | `account_holder` | text | |
-| `bank` | text | one of the studio's list (Absa … TymeBank, Other) |
+| `bank` | text | the bank's name: from Paystack's South African bank list online, the studio's own list in `dev` |
+| `bank_code` | text, nullable | DB only: Paystack's code for the bank, which a subaccount needs |
 | `account_number` | text | digits only, 6–16 |
 | `account_type` | text | `cheque`, `savings` or `business` |
-| `paystack_subaccount` | text, nullable | DB only: the Paystack subaccount code, once split payments are set up; cleared whenever the account changes |
+| `paystack_subaccount` | text, nullable | DB only: the artist's Paystack subaccount code, made when the account is saved (or at their next sale) in an env with a Paystack key. A new account gets a new subaccount, and the old one is deactivated |
+| `paystack_verified`, `paystack_account_name` | boolean, text | DB only: what Paystack said of the account when it made the subaccount |
 | `created_at`, `updated_at` | timestamptz | DB only |
 
 ### `enquiries` (DB only)
@@ -247,6 +249,7 @@ it masked: bank, account type, holder and the last four digits.
 | `paid_cents`, `fees_cents` | bigint | what Paystack charged, and its fee, in cents |
 | `channel` | text | how the buyer paid: `card`, `eft`, … |
 | `paid_at` | timestamptz | |
+| `split` | jsonb, nullable | the split sent to Paystack: `[{ subaccount, artist_id, share }]`, `share` in cents; null when nobody on the order was paid out automatically |
 | `created_at` | timestamptz | |
 
 | `order_items` field | type | notes |
@@ -270,7 +273,11 @@ function. It marks the order `paid`, **marks each original bought as sold**
 (`available = false`) and **takes each print bought off `prints_available`**.
 It does this once, with locks, so two buyers can't both get the one original
 or the last prints: whoever pays later becomes `oversold`, for the gallery to
-refund. Staging uses Paystack's **test** key and production the **live** key,
+refund. **Split payments:** each artist on the order who has a Paystack
+subaccount (see `bank_accounts`) is sent their lines' total less SAAM's 10%
+commission, as a flat share. Paystack's fee is borne by everyone in proportion
+to what they receive (`bearer_type: all-proportional`), and the rest settles to SAAM. An artist
+without a subaccount is left out of the split and paid by hand. Staging uses Paystack's **test** key and production the **live** key,
 so staging never takes real money. A checkout that is cancelled or abandoned
 stays `pending` and leaves the works available. No card details reach SAAM.
 In `dev` the order is only acknowledged in the browser. See

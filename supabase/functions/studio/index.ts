@@ -9,10 +9,13 @@
 // by the `work-image` function.
 //
 // Actions: me, update_artist, create_work, update_work, delete_work, and
-// bank / update_bank — the artist's payout account, answered masked.
+// bank / update_bank — the artist's payout account, answered masked;
+// saving it also creates the artist's Paystack subaccount (split
+// payments), where this env has a key — and banks, Paystack's list.
 
 import { admin, cors, json, text } from "../_shared/common.ts";
 import { ARTIST_COLS, BUCKET, MIN_PRICE, nextReview, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
+import { deactivateSubaccount, ensureSubaccount, listBanks } from "../_shared/paystack.ts";
 
 function artistFields(v: Record<string, unknown>) {
   let instagram = text(v.instagram, 100);
@@ -60,6 +63,7 @@ function bankFields(v: Record<string, unknown>) {
   const row = {
     account_holder: text(v.account_holder, 200),
     bank: text(v.bank, 100),
+    bank_code: text(v.bank_code, 20) || null,
     account_number: text(v.account_number, 40).replace(/[\s-]/g, ""),
     account_type: text(v.account_type, 20),
   };
@@ -68,11 +72,19 @@ function bankFields(v: Record<string, unknown>) {
   return ok ? row : null;
 }
 
-// What the studio may see of an account: never the whole number.
-function maskBank(row: Record<string, string> | null) {
+const BANK_COLS = "id, account_holder, bank, bank_code, account_number, account_type, " +
+  "paystack_subaccount, paystack_verified, paystack_account_name";
+
+// What the studio may see of an account: never the whole number, nor the
+// subaccount code — only whether payouts are connected.
+// deno-lint-ignore no-explicit-any
+function maskBank(row: any, message?: string) {
   return row && {
-    account_holder: row.account_holder, bank: row.bank, account_type: row.account_type,
-    account_last4: row.account_number.slice(-4),
+    account_holder: row.account_holder, bank: row.bank, bank_code: row.bank_code,
+    account_type: row.account_type, account_last4: row.account_number.slice(-4),
+    connected: !!row.paystack_subaccount,
+    verified: row.paystack_verified, paystack_name: row.paystack_account_name,
+    ...(message ? { message } : {}),
   };
 }
 
@@ -133,9 +145,12 @@ Deno.serve(async (req) => {
       return json(req, 200, { ok: true });
     }
 
+    case "banks":
+      return json(req, 200, { banks: await listBanks(env) });
+
     case "bank": {
       const { data, error } = await db.from("artist_bank_accounts")
-        .select("account_holder, bank, account_number, account_type").eq("artist_id", me.id).maybeSingle();
+        .select(BANK_COLS).eq("artist_id", me.id).maybeSingle();
       if (error) return json(req, 500, { error: "store" });
       return json(req, 200, { bank: maskBank(data) });
     }
@@ -143,12 +158,21 @@ Deno.serve(async (req) => {
     case "update_bank": {
       const row = bankFields((body.bank ?? {}) as Record<string, unknown>);
       if (!row) return json(req, 400, { error: "fields" });
-      // a changed account needs a fresh Paystack subaccount
+      const { data: before } = await db.from("artist_bank_accounts")
+        .select("paystack_subaccount").eq("artist_id", me.id).maybeSingle();
+      // a changed account gets a fresh Paystack subaccount
       const { data, error } = await db.from("artist_bank_accounts")
-        .upsert({ ...row, env, artist_id: me.id, paystack_subaccount: null, updated_at: now }, { onConflict: "artist_id" })
-        .select("account_holder, bank, account_number, account_type").single();
+        .upsert({
+          ...row, env, artist_id: me.id, updated_at: now,
+          paystack_subaccount: null, paystack_verified: null, paystack_account_name: null,
+        }, { onConflict: "artist_id" })
+        .select(BANK_COLS).single();
       if (error) return json(req, 500, { error: "store" });
-      return json(req, 200, { bank: maskBank(data) });
+      if (before?.paystack_subaccount) await deactivateSubaccount(env, before.paystack_subaccount);
+
+      const sub = await ensureSubaccount(db, env, data, String(me.name ?? row.account_holder));
+      const { data: saved } = await db.from("artist_bank_accounts").select(BANK_COLS).eq("id", data.id).single();
+      return json(req, 200, { bank: maskBank(saved ?? data, sub.code ? undefined : sub.message) });
     }
 
     default:

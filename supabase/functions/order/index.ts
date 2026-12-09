@@ -11,9 +11,14 @@
 //
 // The order is `items`: [{ work_id, kind: "original" | "print", qty }].
 // A page from before prints sends `work_ids` instead: originals only.
+//
+// Split payments: each artist on the order with a payout account gets
+// their lines' total less SAAM's commission, settled by Paystack straight
+// to their subaccount (made here if the account predates it). The split
+// sent is stored on the order.
 
 import { admin, allowedOrigin, clientIp, cors, EMAIL, hashIp, json, rateLimited, resolveEnv, resolveSession, text, validToken } from "../_shared/common.ts";
-import { initialize, secretKey } from "../_shared/paystack.ts";
+import { buildSplit, COMMISSION, ensureSubaccount, initialize, secretKey, SplitShare } from "../_shared/paystack.ts";
 
 type Line = { work_id: number; kind: "original" | "print"; qty: number };
 
@@ -34,6 +39,30 @@ function orderLines(body: Record<string, unknown>): Line[] | null {
     lines.push({ work_id: r.work_id as number, kind, qty });
   }
   return lines.length >= 1 && lines.length <= 20 ? lines : null;
+}
+
+// Each artist's share of the order, for those with a Paystack subaccount.
+// deno-lint-ignore no-explicit-any
+async function artistShares(db: any, env: number, lines: { artist_id: number; cents: number }[]): Promise<SplitShare[]> {
+  const owed = new Map<number, number>();
+  for (const l of lines) owed.set(l.artist_id, (owed.get(l.artist_id) ?? 0) + l.cents);
+
+  const { data: accounts } = await db.from("artist_bank_accounts")
+    .select("id, artist_id, bank_code, account_number, account_holder, paystack_subaccount")
+    .in("artist_id", [...owed.keys()]).eq("env", env);
+  const { data: artists } = await db.from("artists").select("id, name").in("id", [...owed.keys()]);
+  const names = new Map((artists ?? []).map((a: { id: number; name: string }) => [a.id, a.name]));
+
+  const shares: SplitShare[] = [];
+  for (const acct of accounts ?? []) {
+    const sub = await ensureSubaccount(db, env, acct, names.get(acct.artist_id) ?? acct.account_holder);
+    if (!sub.code) continue;   // paid out by hand instead
+    shares.push({
+      subaccount: sub.code, artist_id: acct.artist_id,
+      share: Math.floor(owed.get(acct.artist_id)! * (1 - COMMISSION)),
+    });
+  }
+  return shares;
 }
 
 Deno.serve(async (req) => {
@@ -79,7 +108,7 @@ Deno.serve(async (req) => {
     returnUrl.hash = "";
   }
   const { data: works, error: worksError } = await db.from("works")
-    .select("id, title, price, available, sell_original, sell_prints, print_price, prints_available")
+    .select("id, artist_id, title, price, available, sell_original, sell_prints, print_price, prints_available")
     .in("id", ids).eq("env", env);
   if (worksError) return json(req, 500, { error: "store" });
 
@@ -118,9 +147,18 @@ Deno.serve(async (req) => {
   }
   if (!payable || !returnUrl || !reference) return json(req, 200, { ok: true, order_id: order.id, total });
 
-  const pay = await initialize(env, {
-    email: f.email, amountCents: total * 100, reference, callbackUrl: returnUrl.href, orderId: order.id,
-  });
+  const shares = await artistShares(db, env, items.map((i) => ({
+    artist_id: byId.get(i.work_id)!.artist_id as number, cents: i.price * i.quantity * 100,
+  })));
+  if (shares.length) await db.from("orders").update({ split: shares }).eq("id", order.id);
+
+  const tx = { email: f.email, amountCents: total * 100, reference, callbackUrl: returnUrl.href, orderId: order.id };
+  let pay = await initialize(env, { ...tx, split: buildSplit(shares) });
+  if (!pay.ok && shares.length) {
+    // a refused split mustn't stop the sale: take it unsplit, pay out by hand
+    pay = await initialize(env, tx);
+    if (pay.ok) await db.from("orders").update({ split: null }).eq("id", order.id);
+  }
   if (!pay.ok || typeof pay.data.authorization_url !== "string") {
     await db.from("orders").delete().eq("id", order.id);
     return json(req, 502, { error: "payment" });

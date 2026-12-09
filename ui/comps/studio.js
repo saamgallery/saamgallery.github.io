@@ -177,9 +177,11 @@ function toggleOffer(box) {
 }
 
 /* ---- Payouts: the artist's bank account ----
-   Stored privately for paying the artist their share of each sale (and,
-   next, for Paystack split payments). Once saved it is only ever shown
-   masked: bank, account type, holder and the last four digits. */
+   Stored privately. Online, saving it also sets up the artist's Paystack
+   subaccount, so each sale's share (less the commission) is paid to them
+   by Paystack directly. Once saved it is only ever shown masked: bank,
+   account type, holder and the last four digits. Online the bank list is
+   Paystack's (`studio.banks`, with each bank's code); offline it is this. */
 
 var BANKS = [
     "Absa", "African Bank", "Bidvest Bank", "Capitec Bank", "Discovery Bank",
@@ -189,13 +191,14 @@ var BANKS = [
 
 var ACCOUNT_TYPES = { cheque: "Cheque / current", savings: "Savings", business: "Business" };
 
+/* options: [[value, label], …], shown in that order. */
 function studioSelect(label, name, options, value) {
     return '<label class="studio__field"><span class="eyebrow">' + label + '</span>' +
                '<select name="' + name + '" required>' +
                    '<option value="">Choose&hellip;</option>' +
-                   Object.keys(options).map(function (key) {
-                       return '<option value="' + esc(key) + '"' + (key === value ? " selected" : "") + '>' +
-                                  esc(options[key]) + '</option>';
+                   options.map(function (o) {
+                       return '<option value="' + esc(o[0]) + '"' + (o[0] === value ? " selected" : "") + '>' +
+                                  esc(o[1]) + '</option>';
                    }).join("") +
                '</select>' +
            '</label>';
@@ -213,6 +216,7 @@ function studioPayout(state) {
                    '<p class="studio__payout-saved">' + esc(bank.bank) + ' &middot; ' +
                        esc(ACCOUNT_TYPES[bank.account_type] || bank.account_type) +
                        ' account ending ' + esc(bank.account_last4) + '<br>' + esc(bank.account_holder) + '</p>' +
+                   payoutStatus(bank) +
                    '<div class="studio__actions">' +
                        '<span class="btn btn--ghost" onclick="studio.bankEditing = true">Change bank details</span>' +
                        (state.bankSaved ? '<span class="accent">Saved.</span>' : '') +
@@ -220,17 +224,20 @@ function studioPayout(state) {
                '</div>';
     }
 
-    var banks = {};
-    BANKS.forEach(function (name) { banks[name] = name; });
+    // option values are Paystack's codes online, the names offline
+    var banks = state.banks
+        ? state.banks.map(function (b) { return [b.code, b.name]; })
+        : BANKS.map(function (name) { return [name, name]; });
+    var types = Object.keys(ACCOUNT_TYPES).map(function (k) { return [k, ACCOUNT_TYPES[k]]; });
     return '<div class="studio__payout">' + intro +
                '<form class="form" onsubmit="saveBank(event)" autocomplete="off">' +
                    studioField("Account holder", "account_holder", bank ? bank.account_holder : "", "required") +
-                   studioSelect("Bank", "bank", banks, bank ? bank.bank : "") +
+                   studioSelect("Bank", "bank", banks, bank ? (state.banks ? bank.bank_code : bank.bank) : "") +
                    '<div class="form__pair">' +
                        studioField("Account number", "account_number", "",
                            'required inputmode="numeric" pattern="[0-9 \\-]{6,20}"' +
                            (bank ? ' placeholder="ending ' + esc(bank.account_last4) + '"' : '')) +
-                       studioSelect("Account type", "account_type", ACCOUNT_TYPES, bank ? bank.account_type : "") +
+                       studioSelect("Account type", "account_type", types, bank ? bank.account_type : "") +
                    '</div>' +
                    (state.bankError ? '<p class="studio__error">' + esc(state.bankError) + '</p>' : '') +
                    '<div class="studio__actions">' +
@@ -240,6 +247,21 @@ function studioPayout(state) {
                    '</div>' +
                '</form>' +
            '</div>';
+}
+
+/* Whether Paystack pays this account out automatically. */
+function payoutStatus(bank) {
+    if (bank.connected === undefined) return "";          // offline: nothing to connect
+    if (!bank.connected) {
+        return '<p class="studio__hint">Not yet connected for automatic payouts' +
+               (bank.message === "payments not live" ? ': that starts when card payments go live. Until then the gallery pays you by EFT.'
+                : bank.message === "no bank code" ? '. Choose your bank again under Change bank details to connect it.'
+                : bank.message ? '. Paystack said: &ldquo;' + esc(bank.message) + '&rdquo;. Check the bank and account number.'
+                : '. The gallery pays you by EFT.') + '</p>';
+    }
+    return '<p class="studio__hint">Connected: Paystack pays your share of each sale into this account' +
+           (bank.verified ? ', and has verified it' + (bank.paystack_name ? ' in the name of ' + esc(bank.paystack_name) : '') : '') +
+           '.</p>';
 }
 
 /* The nudity review's state, where it keeps a work off the wall. */
@@ -333,7 +355,7 @@ function studioTemplate(state) {
 var studio = mount(
     document.getElementById("studio"),
     { visible: false, artistId: null, editing: null, draft: null, deleting: null, saved: false, error: "", busy: false,
-      bank: null, bankEditing: false, bankSaved: false, bankError: "", bankBusy: false },
+      bank: null, bankEditing: false, bankSaved: false, bankError: "", bankBusy: false, banks: null },
     studioTemplate
 );
 
@@ -510,6 +532,11 @@ function loadBank() {
     studioCall("bank", {}).then(function (data) {
         studio.bank = data.bank;
     }).catch(function () { /* the form shows; saving will say what's wrong */ });
+    if (!studio.banks) {
+        studioCall("banks", {}).then(function (data) {
+            if (data.banks && data.banks.length) studio.banks = data.banks;
+        }).catch(function () { /* fall back to the plain list */ });
+    }
     return;
     //online-end
     var id = studio.artistId;
@@ -519,6 +546,11 @@ function loadBank() {
 function saveBank(event) {
     event.preventDefault();
     var v = formValues(event.target, ["account_holder", "bank", "account_number", "account_type"]);
+    if (studio.banks) {
+        // the select holds Paystack's code; keep its name for display
+        v.bank_code = v.bank;
+        v.bank = (studio.banks.filter(function (b) { return b.code === v.bank_code; })[0] || {}).name || v.bank;
+    }
     v.account_number = v.account_number.replace(/[\s-]/g, "");
     if (!/^[0-9]{6,16}$/.test(v.account_number)) {
         studio.bankError = "An account number is 6 to 16 digits.";

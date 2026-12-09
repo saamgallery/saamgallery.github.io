@@ -15,10 +15,13 @@ export function secretKey(env: number): string {
   return key.startsWith(env === 1 ? "sk_live_" : "sk_test_") ? key : "";
 }
 
-type Reply = { ok: boolean; data: Record<string, unknown> };
+type Reply = { ok: boolean; data: Record<string, unknown>; message?: string };
 
 async function call(env: number, method: string, path: string, body?: unknown): Promise<Reply> {
-  const key = secretKey(env);
+  return callWith(secretKey(env), method, path, body);
+}
+
+async function callWith(key: string, method: string, path: string, body?: unknown): Promise<Reply> {
   if (!key) return { ok: false, data: { message: "no key" } };
   try {
     const res = await fetch(API + path, {
@@ -28,7 +31,11 @@ async function call(env: number, method: string, path: string, body?: unknown): 
       signal: AbortSignal.timeout(10000),
     });
     const out = await res.json().catch(() => ({}));
-    return { ok: res.ok && out.status === true, data: (out.data ?? {}) as Record<string, unknown> };
+    return {
+      ok: res.ok && out.status === true,
+      data: (out.data ?? {}) as Record<string, unknown>,
+      message: typeof out.message === "string" ? out.message : undefined,
+    };
   } catch {
     return { ok: false, data: {} };
   }
@@ -38,8 +45,10 @@ async function call(env: number, method: string, path: string, body?: unknown): 
 // data.authorization_url and comes back to callbackUrl?reference=…
 export function initialize(env: number, t: {
   email: string; amountCents: number; reference: string; callbackUrl: string; orderId: number;
+  split?: Record<string, unknown>;
 }): Promise<Reply> {
   return call(env, "POST", "/transaction/initialize", {
+    ...(t.split ? { split: t.split } : {}),
     email: t.email,
     amount: t.amountCents,
     currency: "ZAR",
@@ -52,6 +61,77 @@ export function initialize(env: number, t: {
       cancel_action: t.callbackUrl + (t.callbackUrl.includes("?") ? "&" : "?") + "reference=" + encodeURIComponent(t.reference),
     },
   });
+}
+
+// The commission SAAM keeps on every sale (see the terms); the rest of
+// each artist's lines goes to their subaccount.
+export const COMMISSION = 0.10;
+
+export type SplitShare = { subaccount: string; artist_id: number; share: number };
+
+// The split for an order: each artist with a subaccount gets their lines'
+// total, in cents, less the commission. Paystack's fee is borne by every
+// party in proportion to what they receive. Artists without a subaccount
+// aren't in it: their share settles to SAAM, to pay out by hand.
+export function buildSplit(shares: SplitShare[]) {
+  if (!shares.length) return undefined;
+  return {
+    type: "flat",
+    currency: "ZAR",
+    bearer_type: "all-proportional",
+    subaccounts: shares.map((s) => ({ subaccount: s.subaccount, share: s.share })),
+  };
+}
+
+// Paystack's South African banks, [{ name, code }] by name. The list is the
+// same in test and live mode, so either key will do.
+export async function listBanks(env: number): Promise<{ name: string; code: string }[] | null> {
+  const key = secretKey(env) || secretKey(env === 1 ? 0 : 1);
+  if (!key) return null;
+  const res = await callWith(key, "GET", "/bank?country=south%20africa&currency=ZAR&perPage=100");
+  if (!res.ok || !Array.isArray(res.data)) return null;
+  return (res.data as Record<string, unknown>[])
+    .filter((b) => b.active !== false && typeof b.name === "string" && typeof b.code === "string")
+    .map((b) => ({ name: b.name as string, code: b.code as string }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+type BankRow = {
+  id: number; bank_code: string | null; account_number: string;
+  account_holder: string; paystack_subaccount: string | null;
+};
+
+// The artist's subaccount code, creating it on Paystack (in this env's
+// mode) when there is none yet. Null when it can't be made: no bank code,
+// no key for this env, or Paystack refused — `message` says why.
+export async function ensureSubaccount(
+  db: SupabaseClient, env: number, row: BankRow, artistName: string,
+): Promise<{ code: string | null; message?: string }> {
+  if (row.paystack_subaccount) return { code: row.paystack_subaccount };
+  if (!row.bank_code) return { code: null, message: "no bank code" };
+  if (!secretKey(env)) return { code: null, message: "payments not live" };
+
+  const res = await call(env, "POST", "/subaccount", {
+    business_name: artistName,
+    settlement_bank: row.bank_code,
+    account_number: row.account_number,
+    percentage_charge: COMMISSION * 100,
+    description: `SAAM artist payouts (${row.account_holder})`,
+  });
+  const code = typeof res.data.subaccount_code === "string" ? res.data.subaccount_code : null;
+  if (!res.ok || !code) return { code: null, message: res.message ?? "paystack" };
+
+  await db.from("artist_bank_accounts").update({
+    paystack_subaccount: code,
+    paystack_verified: typeof res.data.is_verified === "boolean" ? res.data.is_verified : null,
+    paystack_account_name: typeof res.data.account_name === "string" ? res.data.account_name : null,
+  }).eq("id", row.id);
+  return { code };
+}
+
+// A replaced account's old subaccount stops receiving splits.
+export async function deactivateSubaccount(env: number, code: string): Promise<void> {
+  await call(env, "PUT", "/subaccount/" + encodeURIComponent(code), { active: false });
 }
 
 export function verify(env: number, reference: string): Promise<Reply> {

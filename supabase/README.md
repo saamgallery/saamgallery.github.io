@@ -21,7 +21,7 @@ strips every call to it.
 | `order` | prices the held works from the catalogue, stores the order `pending`, and starts a Paystack transaction (answers its `authorization_url`) | 5/hour per IP and per session |
 | `payment` | the buyer is back from Paystack: verifies the reference with Paystack, settles the order if paid, answers `paid` / `oversold` / `mismatch` / `processing` / `unpaid` | 30 per 10 min per IP |
 | `paystack-webhook` | Paystack's `charge.success` notice: checks the signature (HMAC-SHA512 with the secret key), settles the order | — (signed) |
-| `studio` | the artist's own `artists` row, `works` and payout account (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`, `bank`, `update_bank`) | 120/min per user (staging: per IP) |
+| `studio` | the artist's own `artists` row, `works` and payout account (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`, `bank`, `update_bank`, `banks`); saving an account creates the artist's Paystack subaccount | 120/min per user (staging: per IP) |
 | `work-image` | a work's photograph (multipart): decode, refuse 300px wide or less (422), resize to 300px wide, JPEG q82, store in `artworks`; or `remove=1` | shares `studio`'s limit |
 
 `studio` and `work-image` decide who the caller is acting as in
@@ -46,7 +46,8 @@ the artist's own login (401 otherwise).
    adds originals and prints to `works` (`sell_original`, `sell_prints`,
    `print_price`, `prints_available`), `kind` and `quantity` to
    `order_items`, the private `artist_bank_accounts` table, and teaches
-   `mark_order_paid()` about prints.
+   `mark_order_paid()` about prints. `011` adds the Paystack bank code and
+   subaccount details to `artist_bank_accounts`, and `split` to `orders`.
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash
@@ -181,11 +182,35 @@ SELECT a.name, b.bank, b.account_type, b.account_holder, b.account_number, b.upd
 On staging, as with the rest of the studio, anyone can enter an account for any
 staging artist, so treat staging accounts as test data.
 
-**Next: split payments.** Create a Paystack subaccount for each account,
-store its code in `paystack_subaccount`, and pass a split to
-`/transaction/initialize` so each artist's share (less SAAM's 10%) settles to
-them. Saving new details clears `paystack_subaccount`, so a changed account
-gets a fresh subaccount.
+### Split payments
+
+- **Subaccounts.** When an artist saves an account, `studio` creates their
+  Paystack subaccount (`POST /subaccount`: the artist's name, the bank code
+  from Paystack's list, the account number, `percentage_charge` 10). It's
+  created in the env's mode: test on staging, live on production. It keeps
+  `subaccount_code`, `is_verified` and `account_name` from the reply. Saving a
+  different account makes a new subaccount and deactivates the old one. In an
+  env without a key yet, the account is saved unconnected, and `order` makes the
+  subaccount at the artist's first sale once the key is there.
+- **The split.** `order` sends `/transaction/initialize` an inline split:
+  `type: flat`, `currency: ZAR`, `bearer_type: all-proportional`, and per
+  connected artist `{ subaccount, share }`, where `share` is their lines' total in cents
+  × 0.9. SAAM's main account keeps the rest. If Paystack refuses the split,
+  the order is taken unsplit (`orders.split` null) and paid out by hand.
+- **No ID verification.** Paystack's South African account check
+  (`POST /bank/validate`) needs an ID, passport or company registration number,
+  which the studio doesn't ask for. What Paystack checks on its own when it makes a
+  subaccount shows in `paystack_verified` / `paystack_account_name`.
+- **When artists are paid.** Paystack settles a subaccount on its own settlement
+  schedule, not after the delivery and cancellation period the terms describe.
+  Decide whether to hold settlements (the subaccount's settlement schedule in
+  the Paystack dashboard) or reword the terms before production.
+
+```sql
+SELECT a.name, b.bank, b.paystack_subaccount, b.paystack_verified, b.paystack_account_name
+  FROM artist_bank_accounts b JOIN artists a ON a.id = b.artist_id WHERE b.env = 0;
+SELECT id, status, total, split FROM orders WHERE split IS NOT NULL ORDER BY id DESC;
+```
 
 ## Adding an origin
 
