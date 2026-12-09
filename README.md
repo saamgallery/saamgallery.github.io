@@ -270,6 +270,7 @@ Every view has its own path, so an artist or a single work can be linked to:
 | `/thandi-mokoena/afternoon-held` | that artist's page with the work open |
 | `/studio` | the studio (picker on staging, sign-in on production) |
 | `/pricing` | the two packages for artists (Free and Unlimited) |
+| `/apply` | the application form; a package's Join button opens it with that package chosen |
 
 - **Slugs** come from the artist's name and the work's title. If two works by
   one artist share a title, the later one (by id) gets `-2`. Renaming an artist

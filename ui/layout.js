@@ -222,7 +222,7 @@ function priceLabel(work) {
 /* ---- Addresses ----
    Every view has a path under the site's base (the <base href> the
    build writes): ""  home · "<artist>"  an artist · "<artist>/<work>"
-   an artist with that work open · "studio" · "pricing". Slugs come from names
+   an artist with that work open · "studio" · "pricing" · "apply". Slugs come from names
    ("Afternoon, Held" → afternoon-held); a clash takes -2, -3 in id
    order. GitHub Pages has no routing, so the build also publishes the
    page as 404.html: any deep path loads it, and applyRoute() reads the
@@ -252,7 +252,7 @@ function slugsFor(rows, label, taken) {
     return out;
 }
 
-function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing"]); }
+function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply"]); }
 function workSlugs(artistId) { return slugsFor(worksOf(artistId), function (w) { return w.title; }); }
 
 function artistPath(id) { return artistSlugs()[id] || ""; }
@@ -274,6 +274,7 @@ function titleFor() {
                    : a ? a.name + " — SAAM"
                    : studio.visible ? "Studio — SAAM"
                    : pricing.visible ? "Pricing — SAAM"
+                   : apply.visible ? "Apply — SAAM"
                    : SITE_TITLE;
 }
 
@@ -289,6 +290,7 @@ function applyRoute() {
     try {
         if (parts[0] === "studio") return showStudio();
         if (parts[0] === "pricing") return showPricing();
+        if (parts[0] === "apply") return showApply();
         var slugs = artistSlugs();
         var id = Object.keys(slugs).filter(function (k) { return slugs[k] === parts[0]; })[0];
         if (!id) return showHome();                 // home, or a name we don't know (yet)
@@ -318,9 +320,9 @@ function follow(event, view) {
 }
 
 /* ---- Views ----
-   Four mounts share the page: `gallery` renders the artist index,
+   Five mounts share the page: `gallery` renders the artist index,
    `artist` the detail view, `studio` the artist's own workspace,
-   `pricing` the packages for artists. Each
+   `pricing` the packages for artists, `apply` the application form. Each
    renders nothing when it is not the current view, so switching is a
    few assignments. show*() switch the view; the go*() / open*() the
    page calls also move the address bar and the scroll. */
@@ -329,6 +331,7 @@ function showHome() {
     artist.current = null;
     studio.visible = false;
     pricing.visible = false;
+    apply.visible = false;
     gallery.visible = true;
     lightbox.work = null;
 }
@@ -337,6 +340,7 @@ function showArtist(id) {
     gallery.visible = false;
     studio.visible = false;
     pricing.visible = false;
+    apply.visible = false;
     artist.current = id;
 }
 
@@ -345,6 +349,7 @@ function showStudio() {
     artist.current = null;
     lightbox.work = null;
     pricing.visible = false;
+    apply.visible = false;
     studio.visible = true;
     resumeStudio();
 }
@@ -375,7 +380,27 @@ function showPricing() {
     artist.current = null;
     studio.visible = false;
     lightbox.work = null;
+    apply.visible = false;
     pricing.visible = true;
+}
+
+function showApply() {
+    gallery.visible = false;
+    artist.current = null;
+    studio.visible = false;
+    lightbox.work = null;
+    pricing.visible = false;
+    apply.sent = false;
+    apply.error = "";
+    apply.visible = true;
+}
+
+/* plan: "free" or "unlimited", preselected on the form. */
+function openApply(plan) {
+    if (plan) apply.plan = plan;
+    showApply();
+    go("apply");
+    window.scrollTo({ top: 0 });
 }
 
 function openPricing() {
@@ -400,6 +425,7 @@ function honeypot() {
 /* {{enquiry-js}} */
 /* {{studio-js}} */
 /* {{pricing-js}} */
+/* {{apply-js}} */
 
 /* ---- Start ---- */
 
