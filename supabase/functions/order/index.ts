@@ -48,7 +48,7 @@ async function artistShares(db: any, env: number, lines: { artist_id: number; ce
   for (const l of lines) owed.set(l.artist_id, (owed.get(l.artist_id) ?? 0) + l.cents);
 
   const { data: accounts } = await db.from("artist_bank_accounts")
-    .select("id, artist_id, bank_code, account_number, account_holder, paystack_subaccount")
+    .select("id, artist_id, bank, bank_code, account_number, account_holder, paystack_subaccount")
     .in("artist_id", [...owed.keys()]).eq("env", env);
   const { data: artists } = await db.from("artists").select("id, name").in("id", [...owed.keys()]);
   const names = new Map((artists ?? []).map((a: { id: number; name: string }) => [a.id, a.name]));

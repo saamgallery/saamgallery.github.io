@@ -152,7 +152,11 @@ Deno.serve(async (req) => {
       const { data, error } = await db.from("artist_bank_accounts")
         .select(BANK_COLS).eq("artist_id", me.id).maybeSingle();
       if (error) return json(req, 500, { error: "store" });
-      return json(req, 200, { bank: maskBank(data) });
+      if (!data || data.paystack_subaccount) return json(req, 200, { bank: maskBank(data) });
+      // saved before payouts could connect (or Paystack was down): try again
+      const sub = await ensureSubaccount(db, env, data, String(me.name ?? data.account_holder));
+      const { data: saved } = await db.from("artist_bank_accounts").select(BANK_COLS).eq("id", data.id).single();
+      return json(req, 200, { bank: maskBank(saved ?? data, sub.code ? undefined : sub.message) });
     }
 
     case "update_bank": {

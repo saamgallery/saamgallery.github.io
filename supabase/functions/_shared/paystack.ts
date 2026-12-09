@@ -97,9 +97,18 @@ export async function listBanks(env: number): Promise<{ name: string; code: stri
 }
 
 type BankRow = {
-  id: number; bank_code: string | null; account_number: string;
+  id: number; bank: string; bank_code: string | null; account_number: string;
   account_holder: string; paystack_subaccount: string | null;
 };
+
+// A bank's Paystack code from its name, for accounts saved without one
+// (from a page that predates Paystack's list): an exact match, ignoring
+// case and a trailing "Bank".
+async function bankCode(env: number, name: string): Promise<string | null> {
+  const plain = (s: string) => s.toLowerCase().replace(/\s+bank$/, "").replace(/\s+/g, " ").trim();
+  const banks = await listBanks(env);
+  return banks?.find((b) => plain(b.name) === plain(name))?.code ?? null;
+}
 
 // The artist's subaccount code, creating it on Paystack (in this env's
 // mode) when there is none yet. Null when it can't be made: no bank code,
@@ -108,8 +117,12 @@ export async function ensureSubaccount(
   db: SupabaseClient, env: number, row: BankRow, artistName: string,
 ): Promise<{ code: string | null; message?: string }> {
   if (row.paystack_subaccount) return { code: row.paystack_subaccount };
-  if (!row.bank_code) return { code: null, message: "no bank code" };
   if (!secretKey(env)) return { code: null, message: "payments not live" };
+  if (!row.bank_code) {
+    row.bank_code = await bankCode(env, row.bank ?? "");
+    if (!row.bank_code) return { code: null, message: "no bank code" };
+    await db.from("artist_bank_accounts").update({ bank_code: row.bank_code }).eq("id", row.id);
+  }
 
   const res = await call(env, "POST", "/subaccount", {
     business_name: artistName,
