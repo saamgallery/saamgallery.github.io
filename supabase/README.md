@@ -48,6 +48,10 @@ the artist's own login (401 otherwise).
    `order_items`, the private `artist_bank_accounts` table, and teaches
    `mark_order_paid()` about prints. `011` adds the Paystack bank code and
    subaccount details to `artist_bank_accounts`, and `split` to `orders`.
+   `012` adds `bank_account_changes`. `013` adds the approval to
+   `applications` (`status`, `decided_at`, `decided_by`, `artist_id`), the
+   `gallery_admins` table and `auth_user_id()` (see
+   [Artists joining](#artists-joining-apply-approve-invite)).
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash
@@ -59,6 +63,7 @@ the artist's own login (401 otherwise).
    supabase functions deploy apply       --no-verify-jwt
    supabase functions deploy payment     --no-verify-jwt
    supabase functions deploy paystack-webhook --no-verify-jwt
+   supabase functions deploy admin       --no-verify-jwt
    ```
 
 3. **`IP_HASH_SALT`.** Edge Functions → Secrets → add `IP_HASH_SALT`, a long
@@ -68,23 +73,108 @@ the artist's own login (401 otherwise).
    Add the two Paystack secret keys too (see [Payments](#payments-paystack)).
 4. **Turn off sign-up.** Authentication → Sign In / Providers → untick
    **Allow new users to sign up**. Unlinked accounts can't change anything
-   (`studio` answers 403), but nobody should be able to make one.
-5. **Artist accounts.** For each artist: Authentication → Users → **Add user →
-   Create new user**, with their email, a password, and **Auto Confirm User**
-   ticked. Then link the login to the artist row:
-
-   ```sql
-   -- links the login to the artist's staging AND production rows
-   UPDATE artists SET user_id = (SELECT id FROM auth.users WHERE email = 'artist@example.com')
-   WHERE name = 'Thandi Mokoena';
-   ```
-
-   Add `AND env = 0` to link staging only (e.g. a test login).
-
-   Send the artist their email and password. To reset one, edit the user in
-   the dashboard.
+   (`studio` answers 403), but nobody should be able to make one. Invites
+   still work: they're sent by the `admin` function, not by sign-up.
+5. **Email and logins.** Set up [Email](#email-google-workspace) and
+   [Artists joining](#artists-joining-apply-approve-invite): custom SMTP, the
+   redirect URLs, the email templates, and your own admin login.
 6. **Frontend config.** `SUPABASE_URL` and `SUPABASE_KEY` (the publishable key)
    are at the top of the online block in `ui/layout.js`.
+
+## Email: Google Workspace
+
+Two kinds of email go out from the gallery's Google Workspace mailbox
+(`saam.gallery`), both through `smtp.gmail.com`:
+
+- **Login emails** to artists (the invite, "choose a new password") are sent
+  by Supabase Auth. Its built-in sender only reaches the project's own team, so
+  custom SMTP is required.
+- **Notices to the gallery** (a new application, a payout account change)
+  are sent by the edge functions (`_shared/notify.ts`, with `nodemailer`).
+
+Setting it up:
+
+1. **An app password.** Sign in to Google as the sending address (say
+   `notifications@saam.gallery`, or `hello@`). Turn on 2-Step Verification
+   (Google account → Security), then Security → 2-Step Verification →
+   **App passwords**: make one called "SAAM". It's 16 letters. If App passwords
+   is missing, a Workspace admin must allow 2-Step Verification for the user
+   (Admin console → Security → Authentication).
+2. **Supabase Auth SMTP.** Authentication → Emails → **SMTP Settings** →
+   enable custom SMTP: host `smtp.gmail.com`, port `465`, username the
+   sending address, password the app password, sender email the same address
+   (or one of its "Send mail as" aliases), sender name `SAAM`. Then raise
+   Authentication → Rate Limits → emails per hour from Supabase's low default
+   (30 is plenty).
+3. **Function secrets.** Edge Functions → Secrets: `SMTP_USER` (the sending
+   address) and `SMTP_PASS` (the app password). Optional: `NOTIFY_FROM`
+   (default `SAAM <SMTP_USER>`) and `GALLERY_EMAIL`, who is told (default
+   `hello@saam.gallery`). Functions use port 465 because Supabase blocks 25
+   and 587 for them.
+
+Gmail sends up to 2,000 messages a day from a Workspace mailbox, far more than
+the gallery needs.
+
+## Artists joining: apply, approve, invite
+
+Nobody at the gallery chooses, sees or sends an artist's password.
+
+1. **Apply.** An artist sends the form at `/apply`. `apply` stores it in
+   `applications` as `pending` and emails the gallery (reply-to: the artist).
+2. **Approve or decline** at `/admin` (not linked from the site), signed in
+   with an admin login. **Approve** (with a confirm step) calls the `admin`
+   function, which:
+   - sends Supabase Auth's **invite** email. Its link opens `/studio` on the
+     same site, where the artist chooses a password (at least 10 characters).
+     If the email already has a login, it sends a "choose a new password" email
+     instead and links that login;
+   - makes the `artists` row for that login in this env (name, medium, based
+     from the application; Instagram if the link was one). The artist fills in
+     the rest in the studio;
+   - marks the application `approved`, with who and when.
+
+   The new artist is off the public roster until their first work is on the
+   wall. **Decline** sends nothing: reply to the artist yourself.
+   **Send login link again** re-sends the invite (or a password link) when the
+   first expired.
+3. **Passwords.** The studio's sign-in has **Forgot password?** (Supabase's
+   recovery email, back to `/studio` to choose a new one). A signed-in artist
+   can change theirs under **Account** in the studio: it checks the current
+   password, then sets the new one.
+
+Staging and production share Supabase Auth, so one login can be an artist on
+both; approving on staging makes only a staging (env 0) artist.
+
+### Dashboard settings
+
+- **URL Configuration** (Authentication → URL Configuration): Site URL
+  `https://saam.gallery`; Redirect URLs `https://saam.gallery/**` and
+  `https://staging.saam.gallery/**` (add `http://localhost:5500/**` to test
+  locally). A link to an address not listed falls back to the Site URL, and
+  the page then moves itself to `/studio`.
+- **Email templates** (Authentication → Emails → Templates): **Invite user**
+  and **Reset password**. Keep `{{ .ConfirmationURL }}` as the link. For example,
+  invite subject "Your studio at SAAM", body: "You're in. Choose a password for
+  your SAAM studio: {{ .ConfirmationURL }}. The link works once."
+- **Minimum password length** (Authentication → Sign In / Providers → Email):
+  10, matching `MIN_PASSWORD` in `ui/comps/studio.js`.
+- **Your admin login.** Authentication → Users → **Add user → Create new user**
+  with your email, a strong password and **Auto Confirm User**. Then:
+
+  ```sql
+  INSERT INTO gallery_admins (user_id)
+  SELECT id FROM auth.users WHERE email = 'you@saam.gallery';
+  ```
+
+  An admin login isn't an artist; use a different email for an artist account
+  of your own.
+
+Applications and their decisions:
+
+```sql
+SELECT id, created_at, name, email, plan, status, decided_at, artist_id
+  FROM applications WHERE env = 1 ORDER BY created_at DESC;
+```
 
 ## Listing rules: minimum price and nudity review
 
@@ -187,16 +277,10 @@ staging artist, so treat staging accounts as test data.
 
 Every save is written to `bank_account_changes` (bank and last four digits
 before and after, the holder, whether the caller was signed in, a hashed IP,
-whether payouts connected) and emailed to the gallery through
-[Resend](https://resend.com) (`_shared/notify.ts`). Staging emails are subjected
-`[staging]`. To turn the email on:
+whether payouts connected) and emailed to the gallery (see
+[Email](#email-google-workspace)). Staging emails are subjected `[staging]`.
 
-1. In Resend, verify the domain `saam.gallery` (it gives DNS records to add).
-2. Add the Supabase secret `RESEND_API_KEY`. Optional: `NOTIFY_FROM`
-   (default `SAAM <notifications@saam.gallery>`) and `GALLERY_EMAIL`
-   (default `hello@saam.gallery`).
-
-Without the key nothing is sent, and the row says `notified = false`.
+Without the SMTP secrets nothing is sent, and the row says `notified = false`.
 
 ```sql
 SELECT c.changed_at, a.name, c.old_bank, c.old_last4, c.new_bank, c.new_last4,

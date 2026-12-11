@@ -91,9 +91,10 @@ ui/comps/artist.js        artist detail: the hang, then the price list
 ui/comps/lightbox.js      one work, large, over the page
 ui/comps/cart.js          held collection → checkout → confirmation
 ui/comps/enquiry.js       enquiry form, for a work or an artist's studio
-ui/comps/studio.js        artist studio: sign-in, an artist's details, add/edit/delete their works
+ui/comps/studio.js        artist studio: sign-in, passwords, an artist's details, add/edit/delete their works
+ui/comps/admin.js         /admin: the gallery approves or declines applications (approval invites the artist)
 db/NNN_*.sql              the Supabase schema and catalogue seed, applied in order
-supabase/functions/       edge functions: track-visit, enquiry, order, payment, paystack-webhook, studio, work-image, apply (+ _shared)
+supabase/functions/       edge functions: track-visit, enquiry, order, payment, paystack-webhook, studio, work-image, apply, admin (+ _shared)
 supabase/config.toml      verify_jwt per function
 supabase/README.md        back-end setup: schema, functions, secrets, artist accounts
 ui/img/                   static assets, copied into the build
@@ -329,7 +330,10 @@ medium, city, the home-page line, the bio), full create/edit/delete of their
   over plain `fetch`; tokens in `localStorage["studio_auth"]`, refreshed before
   they expire). The `studio` edge function says which artist the login belongs
   to and makes every change, only ever to that artist's rows. There is no
-  sign-up; the gallery creates accounts (see `supabase/README.md`).
+  sign-up: the gallery approves an application at `/admin`, which emails the
+  artist an invite, and the artist chooses their own password on `/studio`.
+  The sign-in has **Forgot password?**, and **Account** in the studio changes
+  the password (see `supabase/README.md`, "Artists joining").
 - **stg and dev** — no sign-in. The studio opens on a picker of every artist,
   marked **Staging only**, so anyone testing can work as any artist. Online, the
   `studio` function allows a login-free request only for staging rows (env `0`);

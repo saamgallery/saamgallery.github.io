@@ -156,6 +156,12 @@ function worksOf(artistId, all) {
     });
 }
 
+/* The public roster: an artist joins it with their first work on the
+   wall, so a newly approved artist's empty page isn't listed. */
+function rosterArtists() {
+    return loadLocal("artists").filter(function (a) { return worksOf(a.id).length > 0; });
+}
+
 function artistOf(work) {
     return loadLocal("artists").filter(function (a) { return a.id === work.artist_id; })[0];
 }
@@ -307,7 +313,7 @@ function slugsFor(rows, label, taken) {
     return out;
 }
 
-function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply", "terms"]); }
+function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply", "terms", "admin"]); }
 function workSlugs(artistId) { return slugsFor(worksOf(artistId), function (w) { return w.title; }); }
 
 function artistPath(id) { return artistSlugs()[id] || ""; }
@@ -328,6 +334,7 @@ function titleFor() {
     document.title = w ? w.title + " — " + (artistOf(w) || {}).name + " — SAAM"
                    : a ? a.name + " — SAAM"
                    : studio.visible ? "Studio — SAAM"
+                   : admin.visible ? "Admin — SAAM"
                    : pricing.visible ? "Pricing — SAAM"
                    : apply.visible ? "Apply — SAAM"
                    : terms.visible ? "Terms and conditions — SAAM"
@@ -348,6 +355,7 @@ function applyRoute() {
         if (parts[0] === "pricing") return showPricing();
         if (parts[0] === "apply") return showApply();
         if (parts[0] === "terms") return showTerms();
+        if (parts[0] === "admin") return showAdmin();
         var slugs = artistSlugs();
         var id = Object.keys(slugs).filter(function (k) { return slugs[k] === parts[0]; })[0];
         if (!id) return showHome();                 // home, or a name we don't know (yet)
@@ -394,6 +402,7 @@ function hideViews() {
     pricing.visible = false;
     apply.visible = false;
     terms.visible = false;
+    admin.visible = false;
 }
 
 function showHome() {
@@ -412,6 +421,14 @@ function showStudio() {
     lightbox.work = null;
     studio.visible = true;
     resumeStudio();
+}
+
+/* The gallery's desk: applications. Not linked from the site. */
+function showAdmin() {
+    hideViews();
+    lightbox.work = null;
+    admin.visible = true;
+    resumeAdmin();
 }
 
 function goHome() {
@@ -493,11 +510,12 @@ function honeypot() {
 /* {{pricing-js}} */
 /* {{apply-js}} */
 /* {{terms-js}} */
+/* {{admin-js}} */
 
 /* ---- Start ---- */
 
 function showSite() {
-    gallery.artists = loadLocal("artists");
+    gallery.artists = rosterArtists();
     // drop held works that have since sold or gone, and trim print counts
     cart.items = liveCartItems(loadLocal("cart_items"));
     persistCart();
@@ -507,6 +525,7 @@ function showSite() {
 function start() {
     document.getElementById("footer-mark").innerHTML = brandMark(30);
     //online-start
+    authLinkFromHash();                 // an invite or password link?
     trackVisit();
     showSite();                         // the cached catalogue, at once
     loadCatalogue().then(showSite);     // then the database's

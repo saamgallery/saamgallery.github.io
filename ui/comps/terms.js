@@ -102,8 +102,8 @@ var TERMS = [
         "artists, keep the site secure and prevent abuse, and understand how the site is used. We do not " +
         "sell personal information, and we only send marketing if you have asked for it.",
         "Who else handles it. Supabase stores the site’s data, in London (United Kingdom); GitHub hosts " +
-        "the website; Paystack processes payments and holds artists’ payout bank details; Resend " +
-        "delivers the site’s notification emails; ipapi.co works out approximate location from IP " +
+        "the website; Paystack processes payments and holds artists’ payout bank details; Google " +
+        "Workspace carries the gallery’s email, including the site’s notification and login emails; ipapi.co works out approximate location from IP " +
         "addresses; and Bunny Fonts serves the site’s typefaces. Where information is processed outside " +
         "South Africa, we rely on these providers being bound by data-protection law or agreements that give " +
         "it protection comparable to POPIA. A buyer’s name and delivery address are shared with the artist " +
