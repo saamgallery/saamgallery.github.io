@@ -69,7 +69,14 @@ function galleryJoin() {
 }
 
 function galleryArtists(artists) {
-    if (!artists.length) return "";
+    if (!artists.length) {
+        // before the first artists are hung (production at launch)
+        return '<section class="roster">' +
+                   '<p class="eyebrow">Artists</p>' +
+                   '<p class="join__lede">Our first artists are joining now. Check back soon, or ' +
+                   'apply above to exhibit with them.</p>' +
+               '</section>';
+    }
     return '<section class="roster">' +
                '<p class="eyebrow">Artists</p>' +
                '<ul class="roster__list">' +
