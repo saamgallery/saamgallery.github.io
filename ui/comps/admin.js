@@ -10,6 +10,10 @@
    artist who lost or let the first one expire. Nobody at the gallery
    ever sets or sees an artist's password.
 
+   "Invite an artist" does the same for someone the gallery asks
+   itself, with no application: it's listed under Approved, marked
+   as invited.
+
    Online builds only: the offline copy has no applications. */
 
 var ADMIN_TABS = [["pending", "Pending"], ["approved", "Approved"], ["declined", "Declined"], ["all", "All"]];
@@ -78,20 +82,52 @@ function adminCard(a, state) {
                '<p class="admin__meta">' +
                    '<a href="mailto:' + esc(a.email) + '">' + esc(a.email) + '</a>' +
                    ' &middot; ' + (a.plan === "unlimited" ? "Unlimited" : "Free") + ' package' +
-                   ' &middot; applied ' + esc(adminDate(a.created_at)) +
+                   (a.invited ? ' &middot; invited by the gallery' : ' &middot; applied ' + esc(adminDate(a.created_at))) +
                '</p>' +
-               '<p class="admin__meta">' + esc(a.medium) + ' &middot; ' + esc(a.based) +
-                   (a.link ? ' &middot; ' + adminLink(a.link) : '') + '</p>' +
-               '<p class="admin__message">' + esc(a.message) + '</p>' +
+               ([a.medium, a.based].some(Boolean) || a.link
+                   ? '<p class="admin__meta">' + [a.medium, a.based].filter(Boolean).map(esc).join(' &middot; ') +
+                     (a.link ? ([a.medium, a.based].some(Boolean) ? ' &middot; ' : '') + adminLink(a.link) : '') + '</p>'
+                   : '') +
+               (a.message ? '<p class="admin__message">' + esc(a.message) + '</p>' : '<div class="admin__gap"></div>') +
                adminActions(a, state) +
            '</article>';
+}
+
+function adminInviteForm(state) {
+    if (!state.inviting) {
+        return '<div class="studio__actions admin__invite-open">' +
+                   '<span class="btn btn--ghost" onclick="admin.inviting = true; admin.notice = \'\'; admin.error = \'\'">Invite an artist</span>' +
+               '</div>';
+    }
+    return '<form class="form admin__invite" onsubmit="adminInvite(event)">' +
+               '<p class="eyebrow">Invite an artist</p>' +
+               '<p class="studio__hint">They get an email to choose a password and open their studio. ' +
+               'Their page stays off the gallery until they add a work.</p>' +
+               '<div class="form__pair">' +
+                   studioField("Name", "name", "", 'required maxlength="200" autocomplete="off"') +
+                   studioField("Email", "email", "", 'required type="email" maxlength="320" autocomplete="off"') +
+               '</div>' +
+               '<div class="form__pair">' +
+                   studioField("Medium (optional)", "medium", "", 'maxlength="200" autocomplete="off"') +
+                   studioField("Based in (optional)", "based", "", 'maxlength="200" autocomplete="off"') +
+               '</div>' +
+               '<label class="studio__field"><span class="eyebrow">Package</span>' +
+                   '<select name="plan"><option value="free">Free</option><option value="unlimited">Unlimited</option></select>' +
+               '</label>' +
+               '<div class="studio__actions">' +
+                   '<button class="btn btn--solid" type="submit"' + (state.busy ? " disabled" : "") + '>' +
+                       (state.busy ? "Sending&hellip;" : "Send invitation") + '</button>' +
+                   '<span class="btn btn--ghost" onclick="admin.inviting = false">Cancel</span>' +
+               '</div>' +
+           '</form>';
 }
 
 function adminList(state) {
     var apps = state.apps || [];
     var count = function (s) { return apps.filter(function (a) { return s === "all" || a.status === s; }).length; };
     var shown = apps.filter(function (a) { return state.tab === "all" || a.status === state.tab; });
-    return '<div class="admin__tabs">' +
+    return adminInviteForm(state) +
+           '<div class="admin__tabs">' +
                ADMIN_TABS.map(function (t) {
                    return '<span class="admin__tab' + (state.tab === t[0] ? ' admin__tab--on' : '') +
                           '" onclick="admin.tab = \'' + t[0] + '\'; admin.confirming = null">' +
@@ -124,7 +160,7 @@ function adminTemplate(state) {
 var admin = mount(
     document.getElementById("admin"),
     { visible: false, email: "", apps: null, tab: "pending", error: "", notice: "", busy: false,
-      confirming: null, acting: null },
+      confirming: null, acting: null, inviting: false },
     adminTemplate
 );
 
@@ -221,6 +257,34 @@ function adminDecide(id, action) {
                      : "A link to choose a password is on its way to " + a.email + ". " +
                        "They already had a login, so it's a password reset email. Its link works once.";
     }).catch(adminFailed);
+    //online-end
+}
+
+/* Invite someone directly: sent at once, listed under Approved. */
+function adminInvite(event) {
+    event.preventDefault();
+    //online-start
+    var v = formValues(event.target, ["name", "email", "medium", "based", "plan"]);
+    var taken = (admin.apps || []).filter(function (a) {
+        return a.status === "approved" && a.email.toLowerCase() === v.email.toLowerCase();
+    })[0];
+    if (taken && !confirm(v.email + " was already approved (" + taken.name + "). Send them a new link instead?")) return;
+    admin.error = "";
+    admin.notice = "";
+    if (taken) { admin.inviting = false; return adminDecide(taken.id, "send_link"); }
+    admin.busy = true;
+    adminCall("invite", v).then(function (data) {
+        admin.busy = false;
+        admin.inviting = false;
+        admin.apps = [data.application].concat(admin.apps || []);
+        admin.tab = "approved";
+        admin.notice = data.sent === "invite"
+            ? "An invitation is on its way to " + data.application.email + ". Its link works once."
+            : data.application.email + " already had a login, so they were sent a link to choose a new password.";
+    }).catch(function (err) {
+        if (err && err.status === 400) { admin.busy = false; admin.error = "Give a name and a valid email."; return; }
+        adminFailed(err);
+    });
     //online-end
 }
 

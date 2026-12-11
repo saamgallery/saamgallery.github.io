@@ -51,7 +51,8 @@ the artist's own login (401 otherwise).
    `012` adds `bank_account_changes`. `013` adds the approval to
    `applications` (`status`, `decided_at`, `decided_by`, `artist_id`), the
    `gallery_admins` table and `auth_user_id()` (see
-   [Artists joining](#artists-joining-apply-approve-invite)).
+   [Artists joining](#artists-joining-apply-approve-invite)). `014` lets the
+   gallery invite an artist without an application (`invited`).
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash
@@ -137,6 +138,12 @@ Nobody at the gallery chooses, sees or sends an artist's password.
    wall. **Decline** sends nothing: reply to the artist yourself.
    **Send login link again** re-sends the invite (or a password link) when the
    first expired.
+
+   **Invite an artist** (top of `/admin`) does the same for someone the
+   gallery asks itself: name, email, package, and optionally medium and city.
+   It's kept as an application with `invited = true`, approved at once, so
+   it's listed under Approved and its link can be sent again (`db/014`
+   makes `session_id` optional for these rows).
 3. **Passwords.** The studio's sign-in has **Forgot password?** (Supabase's
    recovery email, back to `/studio` to choose a new one). A signed-in artist
    can change theirs under **Account** in the studio: it checks the current
