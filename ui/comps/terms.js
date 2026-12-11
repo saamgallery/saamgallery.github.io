@@ -44,8 +44,8 @@ var TERMS = [
         "The artist’s share is split from the payment when the buyer pays, and Paystack settles it " +
         "directly into the bank account the artist gives in the studio, on Paystack’s settlement schedule " +
         "(usually the next working day). The artist must keep those details correct; SAAM is told whenever " +
-        "they change. Until an account is connected to Paystack, SAAM pays the artist’s share by EFT within " +
-        "7 working days of the sale.",
+        "they change. An artist’s works can be bought only once their payout account is connected to " +
+        "Paystack.",
         "Because artists are paid before the work is delivered, an artist whose sale is cancelled or " +
         "refunded (a return within the cancellation period, a work not sent on time, or one that arrives " +
         "damaged) must repay their share within 7 days of being asked. SAAM may also deduct it from the " +
@@ -65,8 +65,7 @@ var TERMS = [
         "reproduce the work commercially without the artist’s permission."
     ]],
     ["Sales, delivery and returns", [
-        "Prices are in South African rand. A sale is complete once payment has cleared: by card through " +
-        "Paystack or, where checkout says so, by EFT against the gallery’s invoice.",
+        "Prices are in South African rand. A sale is complete once payment has cleared through Paystack.",
         "The artist packs and sends the work, insured for its full price, within 7 working days of the sale, " +
         "and gives the buyer the tracking details. The work is at the artist’s risk until it is delivered.",
         "A work that arrives damaged must be reported to hello@saam.gallery within 48 hours of delivery, with " +

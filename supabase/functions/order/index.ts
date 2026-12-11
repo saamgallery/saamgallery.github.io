@@ -6,8 +6,7 @@
 // `payment` (and, independently, `paystack-webhook`) settles it.
 // Freight is not charged here — the gallery invoices it by email.
 // An env with no Paystack key yet (production, until the live account is
-// verified) keeps the old flow: the order is stored 'invoiced', the answer
-// has no authorization_url, and the gallery invoices by email.
+// approved) takes no orders at all: 503 { error: "not_live" }.
 //
 // The order is `items`: [{ work_id, kind: "original" | "print", qty }].
 // A page from before prints sends `work_ids` instead: originals only.
@@ -15,10 +14,12 @@
 // `{ action: "status" }` answers only { payable }: whether this env takes
 // card payment yet.
 //
-// Split payments: each artist on the order with a payout account gets
-// their lines' total less SAAM's commission, settled by Paystack straight
-// to their subaccount (made here if the account predates it). The split
-// sent is stored on the order.
+// Split payments: each artist on the order gets their lines' total less
+// SAAM's commission, settled by Paystack straight to their subaccount
+// (made here if the account predates it). SAAM never takes an artist's
+// share to pay on by hand: a work whose artist has no connected payout
+// account can't be bought (409 { error: "no_payout", work_ids }), and a
+// split Paystack refuses fails the order. The split is stored on it.
 
 import { admin, allowedOrigin, clientIp, cors, EMAIL, hashIp, json, rateLimited, resolveEnv, resolveSession, text, validToken } from "../_shared/common.ts";
 import { buildSplit, COMMISSION, ensureSubaccount, initialize, secretKey, SplitShare } from "../_shared/paystack.ts";
@@ -44,9 +45,11 @@ function orderLines(body: Record<string, unknown>): Line[] | null {
   return lines.length >= 1 && lines.length <= 20 ? lines : null;
 }
 
-// Each artist's share of the order, for those with a Paystack subaccount.
+// Each artist's share of the order, and the artists who have no Paystack
+// subaccount (none can be made for them).
 // deno-lint-ignore no-explicit-any
-async function artistShares(db: any, env: number, lines: { artist_id: number; cents: number }[]): Promise<SplitShare[]> {
+async function artistShares(db: any, env: number, lines: { artist_id: number; cents: number }[]):
+  Promise<{ shares: SplitShare[]; unpaid: number[] }> {
   const owed = new Map<number, number>();
   for (const l of lines) owed.set(l.artist_id, (owed.get(l.artist_id) ?? 0) + l.cents);
 
@@ -59,13 +62,14 @@ async function artistShares(db: any, env: number, lines: { artist_id: number; ce
   const shares: SplitShare[] = [];
   for (const acct of accounts ?? []) {
     const sub = await ensureSubaccount(db, env, acct, names.get(acct.artist_id) ?? acct.account_holder);
-    if (!sub.code) continue;   // paid out by hand instead
+    if (!sub.code) continue;
     shares.push({
       subaccount: sub.code, artist_id: acct.artist_id,
       share: Math.floor(owed.get(acct.artist_id)! * (1 - COMMISSION)),
     });
   }
-  return shares;
+  const paid = new Set(shares.map((s) => s.artist_id));
+  return { shares, unpaid: [...owed.keys()].filter((id) => !paid.has(id)) };
 }
 
 Deno.serve(async (req) => {
@@ -75,7 +79,7 @@ Deno.serve(async (req) => {
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json(req, 400, { error: "json" }); }
 
-  // checkout asks first, to say whether the buyer pays by card or is invoiced
+  // checkout asks first: until this env takes card payment it says purchases open soon
   if (body.action === "status") return json(req, 200, { payable: secretKey(resolveEnv(req, body.env)) !== "" });
 
   if (text(body.website, 200)) return json(req, 200, { ok: true });   // honeypot
@@ -102,17 +106,15 @@ Deno.serve(async (req) => {
   if (wait) return json(req, 429, { error: "rate" }, { "Retry-After": String(wait) });
 
   const env = resolveEnv(req, body.env);
-  const payable = secretKey(env) !== "";
+  if (!secretKey(env)) return json(req, 503, { error: "not_live" });
 
   // where Paystack sends the buyer back: this site, on the caller's own origin
-  let returnUrl: URL | null = null;
-  if (payable) {
-    try { returnUrl = new URL(text(body.return_url, 500)); } catch { return json(req, 400, { error: "return_url" }); }
-    const origin = req.headers.get("origin") ?? "";
-    if (returnUrl.origin !== origin || !allowedOrigin(origin)) return json(req, 400, { error: "return_url" });
-    returnUrl.search = "";
-    returnUrl.hash = "";
-  }
+  let returnUrl: URL;
+  try { returnUrl = new URL(text(body.return_url, 500)); } catch { return json(req, 400, { error: "return_url" }); }
+  const origin = req.headers.get("origin") ?? "";
+  if (returnUrl.origin !== origin || !allowedOrigin(origin)) return json(req, 400, { error: "return_url" });
+  returnUrl.search = "";
+  returnUrl.hash = "";
   const { data: works, error: worksError } = await db.from("works")
     .select("id, artist_id, title, price, available, sell_original, sell_prints, print_price, prints_available")
     .in("id", ids).eq("env", env);
@@ -134,13 +136,20 @@ Deno.serve(async (req) => {
              price: l.kind === "print" ? w.print_price : w.price };
   });
 
+  const { shares, unpaid } = await artistShares(db, env, items.map((i) => ({
+    artist_id: byId.get(i.work_id)!.artist_id as number, cents: i.price * i.quantity * 100,
+  })));
+  if (unpaid.length) {
+    const waiting = items.filter((i) => unpaid.includes(byId.get(i.work_id)!.artist_id as number)).map((i) => i.work_id);
+    return json(req, 409, { error: "no_payout", work_ids: [...new Set(waiting)] });
+  }
+
   const sessionId = await resolveSession(db, req, body.token, env, ipHash);
   const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-
-  const reference = payable ? `saam-${env}-${crypto.randomUUID()}` : null;
+  const reference = `saam-${env}-${crypto.randomUUID()}`;
 
   const { data: order, error } = await db.from("orders")
-    .insert({ env, session_id: sessionId, ...f, total, status: payable ? "pending" : "invoiced", reference })
+    .insert({ env, session_id: sessionId, ...f, total, status: "pending", reference, split: shares })
     .select("id").single();
   if (error) return json(req, 500, { error: "store" });
 
@@ -151,20 +160,11 @@ Deno.serve(async (req) => {
     await db.from("orders").delete().eq("id", order.id);
     return json(req, 500, { error: "store" });
   }
-  if (!payable || !returnUrl || !reference) return json(req, 200, { ok: true, order_id: order.id, total });
 
-  const shares = await artistShares(db, env, items.map((i) => ({
-    artist_id: byId.get(i.work_id)!.artist_id as number, cents: i.price * i.quantity * 100,
-  })));
-  if (shares.length) await db.from("orders").update({ split: shares }).eq("id", order.id);
-
-  const tx = { email: f.email, amountCents: total * 100, reference, callbackUrl: returnUrl.href, orderId: order.id };
-  let pay = await initialize(env, { ...tx, split: buildSplit(shares) });
-  if (!pay.ok && shares.length) {
-    // a refused split mustn't stop the sale: take it unsplit, pay out by hand
-    pay = await initialize(env, tx);
-    if (pay.ok) await db.from("orders").update({ split: null }).eq("id", order.id);
-  }
+  const pay = await initialize(env, {
+    email: f.email, amountCents: total * 100, reference, callbackUrl: returnUrl.href, orderId: order.id,
+    split: buildSplit(shares),
+  });
   if (!pay.ok || typeof pay.data.authorization_url !== "string") {
     await db.from("orders").delete().eq("id", order.id);
     return json(req, 502, { error: "payment" });

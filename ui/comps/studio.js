@@ -208,8 +208,8 @@ function studioPayout(state) {
     var bank = state.bank;
     var intro = '<p class="eyebrow">Payouts</p>' +
                 '<p class="studio__hint">The account your share of each sale is paid into, after SAAM&rsquo;s ' +
-                '10% commission and Paystack&rsquo;s fee. Only SAAM&rsquo;s systems can read it, and it is ' +
-                'never shown in full again.</p>';
+                '10% commission and Paystack&rsquo;s fee. Your works can only be bought once it is set up. ' +
+                'Only SAAM&rsquo;s systems can read it, and it is never shown in full again.</p>';
 
     if (bank && !state.bankEditing) {
         return '<div class="studio__payout">' + intro +
@@ -255,10 +255,10 @@ function payoutStatus(bank) {
     if (bank.connected === undefined) return "";          // offline: nothing to connect
     if (!bank.connected) {
         return '<p class="studio__hint">Not yet connected for automatic payouts' +
-               (bank.message === "payments not live" ? ': that starts when card payments go live. Until then the gallery pays you by EFT.'
+               (bank.message === "payments not live" ? ': that happens when card payments go live, soon.'
                 : bank.message === "no bank code" ? '. Choose your bank again under Change bank details to connect it.'
                 : bank.message ? '. Paystack said: &ldquo;' + esc(bank.message) + '&rdquo;. Check the bank and account number.'
-                : '. The gallery pays you by EFT.') + '</p>';
+                : '.') + ' Your works can be bought once it is.</p>';
     }
     return '<p class="studio__hint">Connected: Paystack pays your share of each sale into this account' +
            (bank.verified ? ', and has verified it' + (bank.paystack_name ? ' in the name of ' + esc(bank.paystack_name) : '') : '') +

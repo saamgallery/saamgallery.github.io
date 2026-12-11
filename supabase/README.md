@@ -131,10 +131,11 @@ order `paid` (originals sold, prints taken off `prints_available`), or
    - `PAYSTACK_SECRET_KEY_LIVE` — the `sk_live_…` key, used for production (env 1)
 
    A key of the wrong kind is ignored (a live key set as the test key is never
-   used), so staging can't take real money. An env **without** its key keeps
-   the old flow: `order` stores the order as `invoiced`, takes no payment,
-   and the gallery invoices by email. That is how production runs until the live
-   account is verified. Adding the key switches payment on at once; nothing needs redeploying.
+   used), so staging can't take real money. An env **without** its key takes no
+   orders at all: checkout asks `order` (`{ action: "status" }`) and shows
+   "Purchases open soon" instead of the form, and `order` answers 503
+   `not_live` to anything else. That is how production runs until the live
+   account is approved. Adding the key switches payment on at once; nothing needs redeploying.
    If Paystack itself fails while a key is set, `order` answers 502 and the
    buyer is told nothing was charged.
 2. **Webhook URL** — set the *same* URL on both the Test and the Live side:
@@ -212,13 +213,15 @@ SELECT c.changed_at, a.name, c.old_bank, c.old_last4, c.new_bank, c.new_last4,
   created in the env's mode: test on staging, live on production. It keeps
   `subaccount_code`, `is_verified` and `account_name` from the reply. Saving a
   different account makes a new subaccount and deactivates the old one. In an
-  env without a key yet, the account is saved unconnected, and `order` makes the
-  subaccount at the artist's first sale once the key is there.
+  env without a key yet, the account is saved unconnected, and it connects the
+  next time the artist opens the studio, or at their first sale, once the key is there.
 - **The split.** `order` sends `/transaction/initialize` an inline split:
   `type: flat`, `currency: ZAR`, `bearer_type: all-proportional`, and per
   connected artist `{ subaccount, share }`, where `share` is their lines' total in cents
-  × 0.9. SAAM's main account keeps the rest. If Paystack refuses the split,
-  the order is taken unsplit (`orders.split` null) and paid out by hand.
+  × 0.9. SAAM's main account keeps the rest. SAAM never receives an artist's share
+  to pay on: a work whose artist has no connected subaccount can't be bought
+  (`order` answers 409 `no_payout`), and if Paystack refuses the split the
+  order fails (502) rather than going through unsplit.
 - **No ID verification.** Paystack's South African account check
   (`POST /bank/validate`) needs an ID, passport or company registration number,
   which the studio doesn't ask for. What Paystack checks on its own when it makes a

@@ -1,8 +1,10 @@
 /* ---- cart — the held collection, checkout and confirmation ----
-   Online, Place order stores the order and goes to Paystack to pay for
+   Online, Pay stores the order and goes to Paystack to pay for
    the works; Paystack sends the buyer back with ?reference=…, and
    resumePayment() asks the `payment` function how it went. Freight is
-   invoiced by the gallery afterwards. Offline, the order is only
+   invoiced by the gallery afterwards. Until the env takes card payment
+   (no Paystack key: production before the live account is approved),
+   checkout only says purchases open soon. Offline, the order is only
    acknowledged in the browser. */
 
 /* A cart row: { id, work_id, kind: "original" | "print", qty }. Rows
@@ -81,6 +83,20 @@ function cartBody(state) {
                '</div>';
     }
 
+    // Online, nothing can be bought until the env takes card payment.
+    if (state.stage === "checkout" && ONLINE && state.payable === null) {
+        return '<p class="cart__empty">One moment&hellip;</p>';
+    }
+    if (state.stage === "checkout" && ONLINE && !state.payable) {
+        return '<div>' +
+                   '<p class="cart__done">Purchases open soon.</p>' +
+                   '<p class="cart__note">Card payment is being activated, and works can&rsquo;t be bought ' +
+                   'just yet. Your collection stays saved in this browser, so you can come back to it. ' +
+                   'To ask about a work in the meantime, use Enquire on its artist&rsquo;s page.</p>' +
+                   '<span class="btn btn--ghost btn--block" onclick="backToCart()">Back to collection</span>' +
+               '</div>';
+    }
+
     if (state.stage === "checkout") {
         return '<form class="form" onsubmit="placeOrder(event)">' +
                    '<p class="cart__sub">' + cartCount() + ' item(s) &middot; ' + cartTotal() + '</p>' +
@@ -92,15 +108,15 @@ function cartBody(state) {
                        '<input required name="country" placeholder="Country" autocomplete="country-name">' +
                    '</div>' +
                    honeypot() +
-                   '<p class="cart__note">' + (state.payable
+                   '<p class="cart__note">' + (ONLINE
                        ? 'You pay for the works securely through Paystack. Crating, insured ' +
                          'freight and duties are invoiced separately by email.'
                        : 'No payment is taken here. The gallery confirms the works and ' +
                          'sends an invoice with the freight quote.') + '</p>' +
                    (state.error ? '<p class="form__error">' + esc(state.error) + '</p>' : '') +
                    '<button class="btn btn--solid btn--block" type="submit"' + (state.busy ? ' disabled' : '') + '>' +
-                       (state.busy ? (state.payable ? 'Going to Paystack&hellip;' : 'Placing order&hellip;')
-                                   : (state.payable ? 'Pay ' + cartTotal() : 'Place order')) + '</button>' +
+                       (state.busy ? (ONLINE ? 'Going to Paystack&hellip;' : 'Placing order&hellip;')
+                                   : (ONLINE ? 'Pay ' + cartTotal() : 'Place order')) + '</button>' +
                    '<span class="btn--quiet" onclick="backToCart()">Back to collection</span>' +
                '</form>';
     }
@@ -151,7 +167,7 @@ function cartTemplate(state) {
 
 var cart = mount(
     document.getElementById("cart"),
-    { open: false, stage: "cart", items: [], error: "", busy: false, result: "placed", payable: false },
+    { open: false, stage: "cart", items: [], error: "", busy: false, result: "placed", payable: null },
     cartTemplate
 );
 
@@ -233,13 +249,14 @@ function toCheckout() {
     cart.error = "";
     cart.stage = "checkout";
     //online-start
-    // Card payment is live once the env has a Paystack key; until then the
-    // gallery invoices, and checkout says so. Asked once per visit.
+    // Card payment is live once the env has a Paystack key; until then
+    // checkout says purchases open soon. Asked once per visit; if the
+    // question fails, the form shows and `order` itself refuses.
     if (!payableAsked) {
         payableAsked = true;
         callFunction("order", { action: "status", env: DB_ENV }).then(function (data) {
             cart.payable = data.payable === true;
-        }).catch(function () { payableAsked = false; });
+        }).catch(function () { payableAsked = false; cart.payable = true; });
     }
     //online-end
 }
@@ -271,6 +288,19 @@ function placeOrder(event) {
         cart.stage = "done";
     }).catch(function (err) {
         cart.busy = false;
+        if (err && err.status === 503) {          // payments not live: back to the notice
+            cart.payable = false;
+            return;
+        }
+        if (err && err.status === 409 && err.body.error === "no_payout") {
+            var waiting = (err.body.work_ids || []).map(function (id) {
+                var w = workById(id);
+                return w ? w.title : "one work";
+            }).join(", ");
+            cart.error = "Not for sale online yet: " + waiting + ". The artist is still setting up " +
+                         "payouts. Remove it from your collection to buy the rest.";
+            return;
+        }
         if (err && err.status === 409) {
             // someone else got there first: refresh the catalogue and say which
             var gone = (err.body.work_ids || []).map(function (id) {

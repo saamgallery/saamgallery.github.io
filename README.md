@@ -294,8 +294,10 @@ or the last prints: whoever pays later becomes `oversold`, for the gallery to
 refund. **Split payments:** each artist on the order who has a Paystack
 subaccount (see `bank_accounts`) is sent their lines' total less SAAM's 10%
 commission, as a flat share. Paystack's fee is borne by everyone in proportion
-to what they receive (`bearer_type: all-proportional`), and the rest settles to SAAM. An artist
-without a subaccount is left out of the split and paid by hand. Staging uses Paystack's **test** key and production the **live** key,
+to what they receive (`bearer_type: all-proportional`), and the rest settles to SAAM. A work whose
+artist has no subaccount can't be bought, so SAAM never holds an artist's share.
+Until an env has its Paystack key (production, before the live account is
+approved), checkout says purchases open soon and `order` takes nothing. Staging uses Paystack's **test** key and production the **live** key,
 so staging never takes real money. A checkout that is cancelled or abandoned
 stays `pending` and leaves the works available. No card details reach SAAM.
 In `dev` the order is only acknowledged in the browser. See
