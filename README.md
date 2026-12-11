@@ -395,7 +395,7 @@ Artists add a photograph to a work from the studio's work form. `frame()` in
   pictures stand upright) to keep the upload small, and posts it to the
   `work-image` edge function. The function decodes it, refuses one 400px wide
   or less (422), resizes it to **400px wide** (to discourage copying, as the
-  terms say), re-encodes it as **JPEG (quality 82)**, and stores it in the public `artworks` bucket under a fresh name
+  terms say), shrinks it by averaging (an area filter: ImageScript's own resize samples only the nearest pixel, which breaks up fine lines), re-encodes it as **JPEG (quality 90)**, and stores it in the public `artworks` bucket under a fresh name
   (so no cache serves an old picture). It deletes the image it replaces, and
   deleting a work deletes its image.
 - **dev** — no back end, so the photo is scaled to 400px wide in the browser and kept
