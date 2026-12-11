@@ -16,13 +16,13 @@ strips every call to it.
 | function | does | limit |
 | --- | --- | --- |
 | `track-visit` | one `page_views` row per load; bots dropped | 60/min per IP |
-| `enquiry` | stores an enquiry about a work or a studio | 5 per 10 min per IP and per session |
+| `enquiry` | stores an enquiry about a work or a studio, and emails it to the artist's login email (reply-to: the collector); to the gallery if the artist has no login | 5 per 10 min per IP and per session |
 | `apply` | stores an artist's application to join, on a package (`free` / `unlimited`) | 3/hour per IP and per session |
 | `order` | prices the held works from the catalogue, stores the order `pending`, and starts a Paystack transaction (answers its `authorization_url`) | 5/hour per IP and per session |
 | `payment` | the buyer is back from Paystack: verifies the reference with Paystack, settles the order if paid, answers `paid` / `oversold` / `mismatch` / `processing` / `unpaid` | 30 per 10 min per IP |
 | `paystack-webhook` | Paystack's `charge.success` notice: checks the signature (HMAC-SHA512 with the secret key), settles the order | — (signed) |
 | `studio` | the artist's own `artists` row, `works` and payout account (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`, `bank`, `update_bank`, `banks`); saving an account creates the artist's Paystack subaccount | 120/min per user (staging: per IP) |
-| `work-image` | a work's photograph (multipart): decode, refuse 300px wide or less (422), resize to 300px wide, JPEG q82, store in `artworks`; or `remove=1` | shares `studio`'s limit |
+| `work-image` | a work's photograph (multipart): decode, refuse 400px wide or less (422), resize to 400px wide, JPEG q82, store in `artworks`; or `remove=1` | shares `studio`'s limit |
 
 `studio` and `work-image` decide who the caller is acting as in
 `_shared/artist.ts`. `studio` reads the caller's access token, finds the artist whose `user_id`
@@ -206,8 +206,8 @@ UPDATE works SET review = 'approved' WHERE id = 123;   -- or 'rejected'
 
 The R50 review fee is stated in the terms but not charged by the site yet.
 
-**Photographs** are stored 300 pixels wide, to discourage copying (the terms
-say so), so an upload must be more than 300 pixels wide: the studio checks
+**Photographs** are stored 400 pixels wide, to discourage copying (the terms
+say so), so an upload must be more than 400 pixels wide: the studio checks
 before saving, and `work-image` answers 422 otherwise (`WIDTH`; `IMAGE_WIDTH`
 in `ui/comps/studio.js`).
 

@@ -390,15 +390,15 @@ Every view has its own path, so an artist or a single work can be linked to:
 Artists add a photograph to a work from the studio's work form. `frame()` in
 `ui/layout.js` shows it, or the labelled placeholder frame when there is none.
 
-- **stg / prd** — the browser checks the photo is more than 300px wide, then
+- **stg / prd** — the browser checks the photo is more than 400px wide, then
   scales it to at most 1200px wide (applying its EXIF rotation, so phone
   pictures stand upright) to keep the upload small, and posts it to the
-  `work-image` edge function. The function decodes it, refuses one 300px wide
-  or less (422), resizes it to **300px wide** (to discourage copying, as the
-  terms say), re-encodes it as **JPEG (quality 82)**, and stores it in the public `artworks` bucket under a fresh name
+  `work-image` edge function. The function decodes it, refuses one 400px wide
+  or less (422), resizes it to **400px wide** (to discourage copying, as the
+  terms say), shrinks it by averaging (an area filter: ImageScript's own resize samples only the nearest pixel, which breaks up fine lines), re-encodes it as **JPEG (quality 90)**, and stores it in the public `artworks` bucket under a fresh name
   (so no cache serves an old picture). It deletes the image it replaces, and
   deleting a work deletes its image.
-- **dev** — no back end, so the photo is scaled to 300px wide in the browser and kept
+- **dev** — no back end, so the photo is scaled to 400px wide in the browser and kept
   as a data URL in `localStorage` (which holds only a few MB in all).
 
 ## Deployment

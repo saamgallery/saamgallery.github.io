@@ -5,7 +5,7 @@ function enquiryTemplate(state) {
 
     var body = state.sent
         ? '<div>' +
-              '<p class="enquiry__sent">Sent. You will hear from us within two working days.</p>' +
+              '<p class="enquiry__sent">Sent to the artist, who will reply to you by email.</p>' +
               '<span class="btn btn--ghost btn--block" onclick="closeEnquiry()">Close</span>' +
           '</div>'
         : '<form class="form" onsubmit="sendEnquiry(event)">' +

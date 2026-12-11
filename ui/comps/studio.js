@@ -95,7 +95,7 @@ var REVIEW_FEE = 50;
 /* Every photograph is stored this many pixels wide, to discourage
    copying, so an upload must be wider than this (`work-image` stores
    and checks the same). */
-var IMAGE_WIDTH = 300;
+var IMAGE_WIDTH = 400;
 
 /* The review state a saved work takes (as _shared/artist.ts does it
    online): marked as nudity → held for the panel unless already
