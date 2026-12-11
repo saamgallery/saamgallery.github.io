@@ -12,6 +12,9 @@
 // The order is `items`: [{ work_id, kind: "original" | "print", qty }].
 // A page from before prints sends `work_ids` instead: originals only.
 //
+// `{ action: "status" }` answers only { payable }: whether this env takes
+// card payment yet.
+//
 // Split payments: each artist on the order with a payout account gets
 // their lines' total less SAAM's commission, settled by Paystack straight
 // to their subaccount (made here if the account predates it). The split
@@ -71,6 +74,9 @@ Deno.serve(async (req) => {
 
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json(req, 400, { error: "json" }); }
+
+  // checkout asks first, to say whether the buyer pays by card or is invoiced
+  if (body.action === "status") return json(req, 200, { payable: secretKey(resolveEnv(req, body.env)) !== "" });
 
   if (text(body.website, 200)) return json(req, 200, { ok: true });   // honeypot
 

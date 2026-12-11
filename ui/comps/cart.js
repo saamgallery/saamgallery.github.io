@@ -92,15 +92,15 @@ function cartBody(state) {
                        '<input required name="country" placeholder="Country" autocomplete="country-name">' +
                    '</div>' +
                    honeypot() +
-                   '<p class="cart__note">' + (ONLINE
+                   '<p class="cart__note">' + (state.payable
                        ? 'You pay for the works securely through Paystack. Crating, insured ' +
                          'freight and duties are invoiced separately by email.'
                        : 'No payment is taken here. The gallery confirms the works and ' +
                          'sends an invoice with the freight quote.') + '</p>' +
                    (state.error ? '<p class="form__error">' + esc(state.error) + '</p>' : '') +
                    '<button class="btn btn--solid btn--block" type="submit"' + (state.busy ? ' disabled' : '') + '>' +
-                       (state.busy ? (ONLINE ? 'Going to Paystack&hellip;' : 'Placing order&hellip;')
-                                   : (ONLINE ? 'Pay ' + cartTotal() : 'Place order')) + '</button>' +
+                       (state.busy ? (state.payable ? 'Going to Paystack&hellip;' : 'Placing order&hellip;')
+                                   : (state.payable ? 'Pay ' + cartTotal() : 'Place order')) + '</button>' +
                    '<span class="btn--quiet" onclick="backToCart()">Back to collection</span>' +
                '</form>';
     }
@@ -117,8 +117,8 @@ function cartBody(state) {
 /* The confirmation, by how the order ended (cart.result). */
 var DONE = {
     placed:     '<p class="cart__done">Thank you. Your order is with the gallery.</p>' +
-                '<p class="cart__note">A confirmation and freight quote follow by email. ' +
-                'The gallery and the artist will both be in touch.</p>',
+                '<p class="cart__note">The gallery confirms the works and emails an invoice, with the ' +
+                'freight quote. The artist will be in touch too.</p>',
     paid:       '<p class="cart__done">Thank you. Your payment has been received.</p>' +
                 '<p class="cart__note">Paystack emails your receipt. The gallery follows with the ' +
                 'crating and insured freight quote, and the artist will be in touch.</p>',
@@ -151,7 +151,7 @@ function cartTemplate(state) {
 
 var cart = mount(
     document.getElementById("cart"),
-    { open: false, stage: "cart", items: [], error: "", busy: false, result: "placed" },
+    { open: false, stage: "cart", items: [], error: "", busy: false, result: "placed", payable: false },
     cartTemplate
 );
 
@@ -229,7 +229,21 @@ function closeCart() {
     cart.open = false;
 }
 
-function toCheckout() { cart.error = ""; cart.stage = "checkout"; }
+function toCheckout() {
+    cart.error = "";
+    cart.stage = "checkout";
+    //online-start
+    // Card payment is live once the env has a Paystack key; until then the
+    // gallery invoices, and checkout says so. Asked once per visit.
+    if (!payableAsked) {
+        payableAsked = true;
+        callFunction("order", { action: "status", env: DB_ENV }).then(function (data) {
+            cart.payable = data.payable === true;
+        }).catch(function () { payableAsked = false; });
+    }
+    //online-end
+}
+var payableAsked = false;
 function backToCart() { cart.stage = "cart"; }
 
 function placeOrder(event) {
