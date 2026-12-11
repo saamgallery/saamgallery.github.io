@@ -107,7 +107,7 @@ var TERMS = [
         "addresses; and Bunny Fonts serves the site’s typefaces. Where information is processed outside " +
         "South Africa, we rely on these providers being bound by data-protection law or agreements that give " +
         "it protection comparable to POPIA. A buyer’s name and delivery address are shared with the artist " +
-        "who sends the work.",
+        "who sends the work, and an enquiry (with your name and email address) is sent to the artist it is about.",
         "Your browser. The site stores a random visitor identifier, your collection (the works you are " +
         "holding) and a copy of the catalogue in your browser’s local storage, and, for artists, the " +
         "studio login. It sets no advertising or third-party tracking cookies. Clearing your browser’s " +

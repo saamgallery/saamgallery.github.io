@@ -1,5 +1,5 @@
 // ============================================================
-//  Emails to the gallery, sent from the gallery's Google Workspace
+//  Emails to the gallery and to artists, sent from the gallery's Google Workspace
 //  mailbox over SMTP: smtp.gmail.com on port 465 (edge functions
 //  can't use ports 25 or 587).
 //
@@ -38,22 +38,30 @@ function mailer() {
   return transport;
 }
 
-export async function notifyGallery(
-  env: number, subject: string, body: string, replyTo?: string,
+// One plain-text email from the gallery's mailbox. False when it
+// couldn't be sent (or SMTP isn't set up).
+export async function sendEmail(
+  env: number, to: string, subject: string, body: string, replyTo?: string,
 ): Promise<boolean> {
   const smtp = mailer();
   if (!smtp) return false;
   try {
     await smtp.sendMail({
       from: Deno.env.get("NOTIFY_FROM") || `SAAM <${Deno.env.get("SMTP_USER")}>`,
-      to: Deno.env.get("GALLERY_EMAIL") || "hello@saam.gallery",
+      to,
       subject: (env === 1 ? "" : "[staging] ") + subject,
       text: body,
       ...(replyTo ? { replyTo } : {}),
     });
     return true;
   } catch (e) {
-    console.error("notify failed:", e instanceof Error ? e.message : e);
+    console.error("email failed:", e instanceof Error ? e.message : e);
     return false;
   }
+}
+
+export function notifyGallery(
+  env: number, subject: string, body: string, replyTo?: string,
+): Promise<boolean> {
+  return sendEmail(env, Deno.env.get("GALLERY_EMAIL") || "hello@saam.gallery", subject, body, replyTo);
 }

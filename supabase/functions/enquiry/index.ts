@@ -1,8 +1,9 @@
 // enquiry — an enquiry about one work, or about an artist's studio.
-// Stored, then emailed to the gallery (_shared/notify.ts); replying to
-// the email answers the collector.
+// Stored, then emailed to the artist at their studio login's email
+// (_shared/notify.ts); replying answers the collector. An artist with
+// no login yet (staging's test artists) has it sent to the gallery.
 
-import { notifyGallery } from "../_shared/notify.ts";
+import { notifyGallery, sendEmail } from "../_shared/notify.ts";
 import { admin, clientIp, cors, EMAIL, hashIp, json, rateLimited, resolveEnv, resolveSession, text, validToken } from "../_shared/common.ts";
 
 Deno.serve(async (req) => {
@@ -33,21 +34,23 @@ Deno.serve(async (req) => {
   let artistId: number | null = null;
   let subject = "";
   let about = "";
+  let artistUser: string | null = null;
   if (Number.isInteger(body.work_id)) {
-    const { data: w } = await db.from("works").select("id, title, year, medium, size, artist_id, artists(name)")
+    const { data: w } = await db.from("works").select("id, title, year, medium, size, artist_id, artists(name, user_id)")
       .eq("id", body.work_id).eq("env", env).maybeSingle();
     if (!w) return json(req, 400, { error: "work" });
     workId = w.id; artistId = w.artist_id;
     // deno-lint-ignore no-explicit-any
+    artistUser = (w as any).artists?.user_id ?? null;
     subject = `${w.title} — ${(w as any).artists?.name ?? ""}`;
-    about = [w.title, w.year, w.medium, w.size].filter(Boolean).join(", ") +
-      ` (work ${w.id}), by ${(w as any).artists?.name ?? "?"} (artist ${w.artist_id})`;
+    about = [w.title, w.year, w.medium, w.size].filter(Boolean).join(", ");
   } else if (Number.isInteger(body.artist_id)) {
-    const { data: a } = await db.from("artists").select("id, name").eq("id", body.artist_id).eq("env", env).maybeSingle();
+    const { data: a } = await db.from("artists").select("id, name, user_id").eq("id", body.artist_id).eq("env", env).maybeSingle();
     if (!a) return json(req, 400, { error: "artist" });
     artistId = a.id;
+    artistUser = a.user_id;
     subject = `Studio enquiry — ${a.name}`;
-    about = `${a.name}'s studio (artist ${a.id})`;
+    about = "your work in general";
   } else {
     return json(req, 400, { error: "subject" });
   }
@@ -58,13 +61,21 @@ Deno.serve(async (req) => {
   });
   if (error) return json(req, 500, { error: "store" });
 
-  // A failed email loses nothing: the enquiry is stored.
-  await notifyGallery(env, `Enquiry: ${subject}`, [
-    `${name} <${email}> asked about ${about}:`,
+  // To the artist; replying answers the collector. A failed email
+  // loses nothing: the enquiry is stored.
+  const mailBody = [
+    `${name} <${email}> sent an enquiry through SAAM about ${about}:`,
     "",
     message,
     "",
-    "Reply to this email to answer them.",
-  ].join("\n"), email);
+    "Reply to this email to answer them directly.",
+  ].join("\n");
+  let artistEmail = "";
+  if (artistUser) {
+    const { data } = await db.auth.admin.getUserById(artistUser);
+    artistEmail = data?.user?.email ?? "";
+  }
+  if (artistEmail) await sendEmail(env, artistEmail, `Enquiry: ${subject}`, mailBody, email);
+  else await notifyGallery(env, `Enquiry (artist has no login): ${subject}`, mailBody, email);
   return json(req, 200, { ok: true });
 });
