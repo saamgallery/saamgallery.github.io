@@ -12,11 +12,11 @@ function lightboxTemplate(state) {
                    '<div>' +
                        '<p class="eyebrow">' + esc(a ? a.name : "") + '</p>' +
                        '<p class="lightbox__title">' + esc(work.title) + '</p>' +
-                       '<p class="lightbox__meta">' + workMeta(work) + '<br>' +
-                           (work.available ? "Available" : "In a private collection") + '</p>' +
+                       '<p class="lightbox__meta">' + workMeta(work) +
+                           (sellsOriginal(work) && !work.available ? '<br>The original is in a private collection' : '') + '</p>' +
                        '<p class="lightbox__price">' + priceLabel(work) + '</p>' +
                        '<div class="lightbox__actions">' +
-                           addButton(work, "btn btn--block") +
+                           addButtons(work, "btn btn--block") +
                            '<span class="btn btn--ghost btn--block" onclick="openEnquiry(' + work.id + ')">' +
                                'Enquire about this work</span>' +
                            '<span class="btn--quiet" onclick="closeLightbox()">Close</span>' +

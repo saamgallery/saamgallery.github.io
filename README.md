@@ -91,9 +91,10 @@ ui/comps/artist.js        artist detail: the hang, then the price list
 ui/comps/lightbox.js      one work, large, over the page
 ui/comps/cart.js          held collection → checkout → confirmation
 ui/comps/enquiry.js       enquiry form, for a work or an artist's studio
-ui/comps/studio.js        artist studio: sign-in, an artist's details, add/edit/delete their works
+ui/comps/studio.js        artist studio: sign-in, passwords, an artist's details, add/edit/delete their works
+ui/comps/admin.js         /admin: the gallery approves or declines applications (approval invites the artist)
 db/NNN_*.sql              the Supabase schema and catalogue seed, applied in order
-supabase/functions/       edge functions: track-visit, enquiry, order, studio, work-image (+ _shared)
+supabase/functions/       edge functions: track-visit, enquiry, order, payment, paystack-webhook, studio, work-image, apply, admin (+ _shared)
 supabase/config.toml      verify_jwt per function
 supabase/README.md        back-end setup: schema, functions, secrets, artist accounts
 ui/img/                   static assets, copied into the build
@@ -167,8 +168,12 @@ works. Production's catalogue started as a copy of staging's, with new ids.
 | `year` | text | year made |
 | `medium` | text | this work's medium, which may differ from the artist's |
 | `size` | text | free text: "140 × 110 cm", "52 cm high" |
-| `price` | integer | rands, unformatted |
-| `available` | boolean | `false` renders as Sold / In a private collection |
+| `sell_original` | boolean | the original is for sale (there is only ever one); default `true`. Rows cached before this field existed count as `true` |
+| `price` | integer | the original's price, rands, unformatted; at least R200 when `sell_original` |
+| `available` | boolean | the original is unsold. `false` renders as "Original · Sold"; set by a paid order or by the artist ("The original has been sold") |
+| `sell_prints` | boolean | prints of the work are for sale; default `false` |
+| `print_price` | integer | one print, rands; at least R200 when `sell_prints` |
+| `prints_available` | integer | prints left to sell; a paid order takes its prints off. `0` renders as "Prints · Sold out" |
 | `nudity` | boolean | marked by the artist as containing nudity; held for the review panel |
 | `review` | text | `none`, `pending`, `approved` or `rejected`; only `none` and `approved` are public |
 | `image` | text, nullable | the photograph: a path in the `artworks` storage bucket (`<env>/<work id>/<uuid>.jpg`) online, or a small JPEG data URL in `dev`. Null → the labelled placeholder frame |
@@ -179,17 +184,61 @@ row shows the first three.
 
 ### `cart_items`
 
-The visitor's held works. One row per held work.
+The visitor's held works: one row per work and kind. Held at most once
+per (`work_id`, `kind`).
 
 | field | type | notes |
 | --- | --- | --- |
 | `id` | integer | primary key |
-| `work_id` | integer | → `works.id`, unique in practice (a work is held once) |
+| `work_id` | integer | → `works.id` |
+| `kind` | text | `original` or `print`; a row without one (saved before prints) is the original |
+| `qty` | integer | prints held, 1 up to the work's `prints_available`; always 1 for the original |
 
-Written on every add and remove, and cleared when a confirmed order is dismissed.
-Deleting a work in the studio also removes any `cart_items` row pointing at it,
-and on load any row whose work has left the catalogue is dropped. Browser only —
+Written on every add, remove and quantity change, and cleared when a confirmed
+order is dismissed. Deleting a work in the studio also removes any `cart_items`
+row pointing at it. On load, and whenever the catalogue arrives, any row that can
+no longer be bought (the work gone, the original sold, the prints sold out) is
+dropped, and print quantities are cut to what is left. Browser only —
 the database never sees a cart, only the `orders` it becomes.
+
+### `bank_accounts` / `artist_bank_accounts`
+
+Where an artist is paid. In the browser (`dev` only) the `bank_accounts` key; in
+the database the private `artist_bank_accounts` table, one row per artist,
+which only the `studio` function reads or writes. The studio only ever shows
+it masked: bank, account type, holder and the last four digits.
+
+| field | type | notes |
+| --- | --- | --- |
+| `id` | integer | primary key |
+| `env` | smallint | DB only: `0` staging, `1` production — its artist's |
+| `artist_id` | integer | → `artists.id`, unique, cascade |
+| `account_holder` | text | |
+| `bank` | text | the bank's name: from Paystack's South African bank list online, the studio's own list in `dev` |
+| `bank_code` | text, nullable | DB only: Paystack's code for the bank, which a subaccount needs |
+| `account_number` | text | digits only, 6–16 |
+| `account_type` | text | `cheque`, `savings` or `business` |
+| `paystack_subaccount` | text, nullable | DB only: the artist's Paystack subaccount code, made when the account is saved (or at their next sale) in an env with a Paystack key. A new account gets a new subaccount, and the old one is deactivated |
+| `paystack_verified`, `paystack_account_name` | boolean, text | DB only: what Paystack said of the account when it made the subaccount |
+| `created_at`, `updated_at` | timestamptz | DB only |
+
+### `bank_account_changes` (DB only)
+
+One row each time an artist saves payout details; the gallery is also emailed
+(see `supabase/README.md`, "Change notices"). Never a whole account number.
+
+| field | type | notes |
+| --- | --- | --- |
+| `id` | bigint | primary key |
+| `env` | smallint | `0` staging, `1` production |
+| `artist_id` | bigint | → `artists.id`, cascade |
+| `changed_at` | timestamptz | |
+| `old_bank`, `old_last4` | text, nullable | the account before; null for a first save |
+| `new_bank`, `new_last4`, `account_holder` | text | the account saved |
+| `signed_in` | boolean | false: staging's no-login studio |
+| `ip_hash` | text | the caller's hashed IP |
+| `connected` | boolean | a Paystack subaccount was made |
+| `notified` | boolean | the gallery's email was sent |
 
 ### `enquiries` (DB only)
 
@@ -212,7 +261,14 @@ the database never sees a cart, only the `orders` it becomes.
 | `env` | smallint | `0` staging, `1` production |
 | `session_id` | bigint | → `sessions.id`, cascade |
 | `name`, `email`, `address`, `city`, `country` | text | from checkout |
-| `total` | integer | rands, summed by the function from `works.price` |
+| `total` | integer | rands, summed by the function from `works.price` — what Paystack charges; prices include delivery, which the artist arranges |
+| `status` | text | `pending` (sent to Paystack), `paid`, `oversold` (paid, but a work sold first — refund it), `mismatch` (Paystack's amount or currency differed — check it), or `invoiced` (placed before payments) |
+| `reference` | text, unique | the Paystack transaction reference, `saam-<env>-<uuid>`; null on `invoiced` orders |
+| `paystack_id` | bigint | Paystack's transaction id |
+| `paid_cents`, `fees_cents` | bigint | what Paystack charged, and its fee, in cents |
+| `channel` | text | how the buyer paid: `card`, `eft`, … |
+| `paid_at` | timestamptz | |
+| `split` | jsonb, nullable | the split sent to Paystack: `[{ subaccount, artist_id, share }]`, `share` in cents; null when nobody on the order was paid out automatically |
 | `created_at` | timestamptz | |
 
 | `order_items` field | type | notes |
@@ -220,10 +276,33 @@ the database never sees a cart, only the `orders` it becomes.
 | `id` | bigint | primary key |
 | `order_id` | bigint | → `orders.id`, cascade |
 | `work_id` | bigint, nullable | → `works.id`, set null if the work is deleted |
-| `title`, `price` | text, integer | snapshot at order time |
+| `kind` | text | `original` or `print` |
+| `quantity` | integer | prints bought; 1 for the original |
+| `title`, `price` | text, integer | snapshot at order time; `price` is for one (the original, or one print) |
 
-No payment details are taken or stored; the gallery invoices by email. Placing
-an order does not change `works.available` — the gallery marks works sold.
+`orders.total` is the sum of `price × quantity`.
+
+**Payment (stg / prd).** Checkout charges the works' total through
+**Paystack**; prices include packing and delivery, which each artist arranges. The
+`order` function stores the order as `pending` and sends the buyer to
+Paystack's payment page. Paystack then notifies `paystack-webhook`, and brings the buyer back
+to the site with `?reference=…`, where the cart asks `payment` how it went.
+Whichever arrives first settles the order through the `mark_order_paid()` SQL
+function. It marks the order `paid`, **marks each original bought as sold**
+(`available = false`) and **takes each print bought off `prints_available`**.
+It does this once, with locks, so two buyers can't both get the one original
+or the last prints: whoever pays later becomes `oversold`, for the gallery to
+refund. **Split payments:** each artist on the order who has a Paystack
+subaccount (see `bank_accounts`) is sent their lines' total less SAAM's 10%
+commission, as a flat share. Paystack's fee is borne by everyone in proportion
+to what they receive (`bearer_type: all-proportional`), and the rest settles to SAAM. A work whose
+artist has no subaccount can't be bought, so SAAM never holds an artist's share.
+Until an env has its Paystack key (production, before the live account is
+approved), checkout says purchases open soon and `order` takes nothing. Staging uses Paystack's **test** key and production the **live** key,
+so staging never takes real money. A checkout that is cancelled or abandoned
+stays `pending` and leaves the works available. No card details reach SAAM.
+In `dev` the order is only acknowledged in the browser. See
+`supabase/README.md` for the keys and the webhook.
 
 ### `sessions`, `page_views`, `rate_limits` (DB only)
 
@@ -237,14 +316,24 @@ agent, `first_seen`/`last_seen`), one `page_views` row per load
 
 `ui/comps/studio.js`, reached from **Artist studio** in the footer, is where an
 artist maintains their own record: their `artists` row (name, Instagram,
-medium, city, the home-page line, the bio) and full create/edit/delete of their
-`works` rows. Changes show on the public pages straight away.
+medium, city, the home-page line, the bio), full create/edit/delete of their
+`works` rows, and their payout bank account. Changes show on the public pages straight away.
+
+- **What a work sells.** *Selling the original* asks for its price and has
+  *The original has been sold*. *Selling prints* asks for a print's price and
+  how many are left. Unticking either hides its fields. A work may sell both, one
+  or neither ("Not for sale"). Every price is at least R200.
+- **Payouts.** Account holder, bank, account number and account type. Once
+  saved it is shown masked, and *Change bank details* replaces it.
 
 - **prd** — the artist must sign in with email and password (Supabase Auth
   over plain `fetch`; tokens in `localStorage["studio_auth"]`, refreshed before
   they expire). The `studio` edge function says which artist the login belongs
   to and makes every change, only ever to that artist's rows. There is no
-  sign-up; the gallery creates accounts (see `supabase/README.md`).
+  sign-up: the gallery approves an application at `/admin`, which emails the
+  artist an invite, and the artist chooses their own password on `/studio`.
+  The sign-in has **Forgot password?**, and **Account** in the studio changes
+  the password (see `supabase/README.md`, "Artists joining").
 - **stg and dev** — no sign-in. The studio opens on a picker of every artist,
   marked **Staging only**, so anyone testing can work as any artist. Online, the
   `studio` function allows a login-free request only for staging rows (env `0`);
@@ -397,6 +486,9 @@ ignores that file, so Settings is what counts.
 In rough order, each step earning its place before it is taken:
 
 1. **Photographs** of the works, replacing the placeholder frames.
+1. **Artist payouts through Paystack** — a subaccount per artist and a split
+   on each transaction, so the 10% commission and Paystack's fee are taken
+   automatically. Today the whole payment settles to the gallery's account.
 2. **Retire the github.io origin** — once `saam.gallery` and
    `staging.saam.gallery` are confirmed live, drop
    `https://saamgallery.github.io` from `ALLOWED_ORIGINS` in

@@ -23,11 +23,11 @@
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
-     inkscape:zoom="4"
-     inkscape:cx="289.75"
-     inkscape:cy="425.875"
+     inkscape:zoom="5.6568542"
+     inkscape:cx="245.71961"
+     inkscape:cy="426.297"
      inkscape:window-width="1920"
-     inkscape:window-height="1011"
+     inkscape:window-height="1043"
      inkscape:window-x="0"
      inkscape:window-y="0"
      inkscape:window-maximized="1"
@@ -45,10 +45,11 @@
        height="13.061696"
        x="69.831383"
        y="106.44228"
-       ry="0.79512852"
+       ry="2.3330185"
        inkscape:export-filename="saam.png"
        inkscape:export-xdpi="96"
-       inkscape:export-ydpi="96" />
+       inkscape:export-ydpi="96"
+       rx="2.0810168" />
     <circle
        style="fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:0.965;stroke-dasharray:none;stroke-opacity:1"
        id="circle9"
@@ -62,7 +63,8 @@
        height="10.084156"
        x="75.444366"
        y="108.48425"
-       ry="1.1225337" />
+       ry="2.7100358"
+       rx="2.3447356" />
     <circle
        style="fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:0.965;stroke-dasharray:none;stroke-opacity:1"
        id="path4"
@@ -76,7 +78,8 @@
        height="9.9434423"
        x="71.740868"
        y="113.80173"
-       ry="0.84189904" />
+       ry="2.4293962"
+       rx="2.1884754" />
     <circle
        style="fill:#000000;stroke:#ffffff;stroke-width:0.965;stroke-dasharray:none;fill-opacity:1;stroke-opacity:1"
        id="path2"
@@ -90,7 +93,8 @@
        height="13.061696"
        x="65.465752"
        y="105.25166"
-       ry="0.88867289" />
+       ry="2.476172"
+       rx="2.0810168" />
     <circle
        style="fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:0.965;stroke-dasharray:none;stroke-opacity:1"
        id="path3"
@@ -104,7 +108,8 @@
        height="12.20548"
        x="60.109657"
        y="109.33226"
-       ry="1.0757622" />
+       ry="2.7955501"
+       rx="2.5135417" />
     <rect
        style="fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:0.965;stroke-dasharray:none;stroke-opacity:1"
        id="rect6"
@@ -112,7 +117,8 @@
        height="8.8767118"
        x="67.263809"
        y="114.93145"
-       ry="0.93544137" />
+       ry="2.5229416"
+       rx="2.219178" />
     <circle
        style="fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:0.965;stroke-dasharray:none;stroke-opacity:1"
        id="path5"

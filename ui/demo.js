@@ -42,9 +42,9 @@ function seedDemo() {
 
     if (!localStorage.getItem("works")) {
         saveLocal("works", [
-            { id: 1,  artist_id: 1, title: "Afternoon, Held",          year: "2025", medium: "Oil on linen",        size: "140 × 110 cm",   price: 186000, available: true },
+            { id: 1,  artist_id: 1, title: "Afternoon, Held",          year: "2025", medium: "Oil on linen",        size: "140 × 110 cm",   price: 186000, available: true, sell_prints: true, print_price: 2400, prints_available: 20 },
             { id: 2,  artist_id: 1, title: "Doorway (Yeoville)",       year: "2024", medium: "Oil on linen",        size: "90 × 70 cm",     price: 124000, available: true },
-            { id: 3,  artist_id: 1, title: "Two Chairs",               year: "2024", medium: "Oil on board",        size: "60 × 45 cm",     price: 68000,  available: false },
+            { id: 3,  artist_id: 1, title: "Two Chairs",               year: "2024", medium: "Oil on board",        size: "60 × 45 cm",     price: 68000,  available: false, sell_prints: true, print_price: 1800, prints_available: 0 },
             { id: 4,  artist_id: 1, title: "Late Sun",                 year: "2023", medium: "Oil on linen",        size: "110 × 110 cm",   price: 142000, available: true },
 
             { id: 5,  artist_id: 2, title: "Sitter VII",               year: "2025", medium: "Charcoal on paper",   size: "150 × 100 cm",   price: 92000,  available: true },
@@ -57,7 +57,7 @@ function seedDemo() {
             { id: 11, artist_id: 3, title: "River Bowl",               year: "2024", medium: "Stoneware",           size: "44 cm diameter", price: 38000,  available: false },
             { id: 12, artist_id: 3, title: "Ash Column",               year: "2024", medium: "Stoneware, ash glaze", size: "68 cm high",    price: 58000,  available: true },
 
-            { id: 13, artist_id: 4, title: "Roof Exposure, 11 Hours",  year: "2025", medium: "Cyanotype on cotton", size: "200 × 150 cm",   price: 74000,  available: true },
+            { id: 13, artist_id: 4, title: "Roof Exposure, 11 Hours",  year: "2025", medium: "Cyanotype on cotton", size: "200 × 150 cm",   price: 74000,  available: true, sell_prints: true, print_price: 1600, prints_available: 8 },
             { id: 14, artist_id: 4, title: "Gull",                     year: "2025", medium: "Cyanotype on cotton", size: "80 × 60 cm",     price: 34000,  available: true },
             { id: 15, artist_id: 4, title: "Wind Study",               year: "2024", medium: "Cyanotype on paper",  size: "70 × 50 cm",     price: 26000,  available: true },
             { id: 16, artist_id: 4, title: "Blue Field",               year: "2023", medium: "Cyanotype on cotton", size: "160 × 120 cm",   price: 62000,  available: false },

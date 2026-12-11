@@ -12,9 +12,11 @@ import { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { clientIp, hashIp, json, rateLimited, resolveEnv } from "./common.ts";
 
 export const ARTIST_COLS = "id, name, medium, based, instagram, short, bio";
-export const WORK_COLS = "id, artist_id, title, year, medium, size, price, available, image, nudity, review";
+export const WORK_COLS = "id, artist_id, title, year, medium, size, price, available, " +
+  "sell_original, sell_prints, print_price, prints_available, image, nudity, review";
 
-// The lowest price a work may be listed at, in rands (see the terms).
+// The lowest price a work — its original or a print — may be listed at,
+// in rands (see the terms).
 export const MIN_PRICE = 200;
 
 // What `review` becomes when an artist saves a work. Marked as nudity:
@@ -31,7 +33,7 @@ export type Artist = { id: number; [key: string]: unknown };
 // Resolves to the artist and env, or to the error Response to send.
 export async function resolveArtist(
   req: Request, db: SupabaseClient, claimedEnv: unknown, artistId: unknown,
-): Promise<{ me: Artist; env: number } | Response> {
+): Promise<{ me: Artist; env: number; signedIn: boolean } | Response> {
   const env = resolveEnv(req, claimedEnv);
 
   // A publishable key is not a login: only a user's access token counts.
@@ -48,7 +50,7 @@ export async function resolveArtist(
     ? await db.from("artists").select(ARTIST_COLS).eq("user_id", user.id).eq("env", env).maybeSingle()
     : await db.from("artists").select(ARTIST_COLS).eq("id", artistId).eq("env", 0).maybeSingle();
   if (!me) return json(req, 403, { error: "no_artist" });
-  return { me, env };
+  return { me, env, signedIn: !!user };
 }
 
 // A work, only if it belongs to this artist.

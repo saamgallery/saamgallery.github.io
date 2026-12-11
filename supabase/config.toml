@@ -1,7 +1,9 @@
 # The browser calls every function with only the publishable key, so the
 # gateway's JWT check is off. Each function does its own checking:
-# track-visit / enquiry / order / apply are rate-limited and validated, and
-# studio verifies the caller's Supabase Auth access token itself.
+# track-visit / enquiry / order / apply / payment are rate-limited and
+# validated, studio verifies the caller's Supabase Auth access token itself,
+# and paystack-webhook (called by Paystack, not the browser) checks
+# Paystack's signature.
 
 project_id = "dfetvuridflamauzmqoa"
 
@@ -21,4 +23,10 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.apply]
+verify_jwt = false
+
+[functions.payment]
+verify_jwt = false
+
+[functions.paystack-webhook]
 verify_jwt = false

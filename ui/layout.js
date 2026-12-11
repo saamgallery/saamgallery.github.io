@@ -50,6 +50,11 @@ function nextLocalId(model) {
    always asks an artist to sign in and never shows the picker. */
 var STAGING = false;
 STAGING = true; //staging
+
+/* ONLINE: true in the online builds, which take payment through Paystack
+   at checkout; `make dev` deletes the line, leaving the offline copy. */
+var ONLINE = false;
+ONLINE = true; //online
 //online-start
 var SUPABASE_URL = "https://dfetvuridflamauzmqoa.supabase.co";
 var SUPABASE_KEY = "sb_publishable_Rm7PfNJ3CqjlZ7EBLStp6g_CUMITDbH";
@@ -100,7 +105,7 @@ function loadCatalogue() {
     }
     return Promise.all([
         get("artists?select=id,name,medium,based,instagram,short,bio&env=eq." + DB_ENV + "&order=id"),
-        get("works?select=id,artist_id,title,year,medium,size,price,available,image&env=eq." + DB_ENV + "&order=id")
+        get("works?select=id,artist_id,title,year,medium,size,price,available,sell_original,sell_prints,print_price,prints_available,image&env=eq." + DB_ENV + "&order=id")
     ]).then(function (rows) {
         saveLocal("artists", rows[0]);
         saveLocal("works", rows[1]);
@@ -149,6 +154,12 @@ function worksOf(artistId, all) {
     return loadLocal("works").filter(function (w) {
         return w.artist_id === artistId && (all || onWall(w));
     });
+}
+
+/* The public roster: an artist joins it with their first work on the
+   wall, so a newly approved artist's empty page isn't listed. */
+function rosterArtists() {
+    return loadLocal("artists").filter(function (a) { return worksOf(a.id).length > 0; });
 }
 
 function artistOf(work) {
@@ -210,12 +221,12 @@ function shrinkImage(file, maxWidth, quality) {
    is drawn in --mark-gap, which must match whatever the mark sits on. */
 function brandMark(size) {
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 100 100" fill="currentColor" stroke="var(--mark-gap, var(--paper))" stroke-width="3.9" role="img" aria-label="SAAM">' +
-        '<rect x="48.5" y="27.4" width="16.9" height="53.1" rx="3.2" /><circle cx="57.5" cy="17.3" r="11.5" />' +
-        '<rect x="71.3" y="35.7" width="19.1" height="41" rx="4.6" /><circle cx="80.6" cy="24.4" r="13.7" />' +
-        '<rect x="56.3" y="57.3" width="17.8" height="40.4" rx="3.4" /><circle cx="65.3" cy="45.8" r="12" />' +
-        '<rect x="30.8" y="22.6" width="16.9" height="53.1" rx="3.6" /><circle cx="39.8" cy="12.5" r="10.5" />' +
-        '<rect x="9" y="39.2" width="21" height="49.6" rx="4.4" /><rect x="38.1" y="61.9" width="18" height="36.1" rx="3.8" />' +
-        '<circle cx="47.6" cy="49.1" r="14.2" /><circle cx="20" cy="25.9" r="14.4" />' +
+        '<rect x="48.6" y="27.4" width="16.9" height="53.1" rx="8.5" ry="9.5"/><circle cx="57.6" cy="17.4" r="11.5"/>' +
+        '<rect x="71.4" y="35.7" width="19.1" height="41" rx="9.5" ry="11"/><circle cx="80.6" cy="24.4" r="13.7"/>' +
+        '<rect x="56.3" y="57.3" width="17.8" height="40.4" rx="8.9" ry="9.9"/><circle cx="65.4" cy="45.8" r="12"/>' +
+        '<rect x="30.8" y="22.6" width="16.9" height="53.1" rx="8.5" ry="10.1"/><circle cx="39.9" cy="12.5" r="10.5"/>' +
+        '<rect x="9.1" y="39.2" width="21" height="49.6" rx="10.2" ry="11.4"/><rect x="38.1" y="61.9" width="18" height="36.1" rx="9" ry="10.3"/>' +
+        '<circle cx="47.6" cy="49.1" r="14.2"/><circle cx="20.1" cy="25.9" r="14.4"/>' +
     '</svg>';
 }
 
@@ -231,8 +242,42 @@ function workMeta(work) {
     return esc(work.medium) + " &middot; " + esc(work.size) + " &middot; " + esc(work.year);
 }
 
+/* ---- What a work offers ----
+   A work may sell its original (one only: `available` false once it has
+   sold), prints of it (`prints_available` left, at `print_price`), both,
+   or neither. Rows cached before prints existed have no sell_original:
+   those sell the original. */
+
+function sellsOriginal(work) { return work.sell_original !== false; }
+function sellsPrints(work)   { return !!work.sell_prints; }
+
+/* Can a cart line of this kind still be bought? */
+function offerOpen(work, kind) {
+    return kind === "print" ? sellsPrints(work) && work.prints_available > 0
+                            : sellsOriginal(work) && !!work.available;
+}
+
+function unitPrice(work, kind) {
+    return kind === "print" ? work.print_price : work.price;
+}
+
+/* One line per thing on offer: "Original · R 186 000", "Prints · R 2 400 ·
+   12 left", or their sold states. */
+function offerLines(work) {
+    var lines = [];
+    if (sellsOriginal(work)) {
+        lines.push("Original &middot; " + (work.available ? rand(work.price) : "Sold"));
+    }
+    if (sellsPrints(work)) {
+        lines.push("Prints &middot; " + (work.prints_available > 0
+            ? rand(work.print_price) + " &middot; " + work.prints_available + " left"
+            : "Sold out"));
+    }
+    return lines.length ? lines : ["Not for sale"];
+}
+
 function priceLabel(work) {
-    return work.available ? rand(work.price) : "Sold";
+    return offerLines(work).join("<br>");
 }
 
 /* ---- Addresses ----
@@ -268,7 +313,7 @@ function slugsFor(rows, label, taken) {
     return out;
 }
 
-function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply", "terms"]); }
+function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply", "terms", "admin"]); }
 function workSlugs(artistId) { return slugsFor(worksOf(artistId), function (w) { return w.title; }); }
 
 function artistPath(id) { return artistSlugs()[id] || ""; }
@@ -289,6 +334,7 @@ function titleFor() {
     document.title = w ? w.title + " — " + (artistOf(w) || {}).name + " — SAAM"
                    : a ? a.name + " — SAAM"
                    : studio.visible ? "Studio — SAAM"
+                   : admin.visible ? "Admin — SAAM"
                    : pricing.visible ? "Pricing — SAAM"
                    : apply.visible ? "Apply — SAAM"
                    : terms.visible ? "Terms and conditions — SAAM"
@@ -309,6 +355,7 @@ function applyRoute() {
         if (parts[0] === "pricing") return showPricing();
         if (parts[0] === "apply") return showApply();
         if (parts[0] === "terms") return showTerms();
+        if (parts[0] === "admin") return showAdmin();
         var slugs = artistSlugs();
         var id = Object.keys(slugs).filter(function (k) { return slugs[k] === parts[0]; })[0];
         if (!id) return showHome();                 // home, or a name we don't know (yet)
@@ -355,6 +402,7 @@ function hideViews() {
     pricing.visible = false;
     apply.visible = false;
     terms.visible = false;
+    admin.visible = false;
 }
 
 function showHome() {
@@ -373,6 +421,14 @@ function showStudio() {
     lightbox.work = null;
     studio.visible = true;
     resumeStudio();
+}
+
+/* The gallery's desk: applications. Not linked from the site. */
+function showAdmin() {
+    hideViews();
+    lightbox.work = null;
+    admin.visible = true;
+    resumeAdmin();
 }
 
 function goHome() {
@@ -454,13 +510,14 @@ function honeypot() {
 /* {{pricing-js}} */
 /* {{apply-js}} */
 /* {{terms-js}} */
+/* {{admin-js}} */
 
 /* ---- Start ---- */
 
 function showSite() {
-    gallery.artists = loadLocal("artists");
-    // drop held works that have since gone from the catalogue
-    cart.items = loadLocal("cart_items").filter(function (row) { return workById(row.work_id); });
+    gallery.artists = rosterArtists();
+    // drop held works that have since sold or gone, and trim print counts
+    cart.items = liveCartItems(loadLocal("cart_items"));
     persistCart();
     applyRoute();
 }
@@ -468,9 +525,11 @@ function showSite() {
 function start() {
     document.getElementById("footer-mark").innerHTML = brandMark(30);
     //online-start
+    authLinkFromHash();                 // an invite or password link?
     trackVisit();
     showSite();                         // the cached catalogue, at once
     loadCatalogue().then(showSite);     // then the database's
+    resumePayment();                    // back from Paystack?
     return;
     //online-end
     seedDemo();

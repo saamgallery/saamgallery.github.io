@@ -1,9 +1,12 @@
 /* ---- studio — where an artist keeps their details and works ----
 
    Production (`make prd`): an artist signs in with email and password
-   (Supabase Auth; accounts are made by the gallery, there is no
-   sign-up), the `studio` edge function says which artist the login
-   belongs to, and they can change only that artist.
+   (Supabase Auth; there is no sign-up: the gallery approves an
+   application in /admin, which emails the artist an invite), the
+   `studio` edge function says which artist the login belongs to, and
+   they can change only that artist. The invite and "Forgot password?"
+   links open the studio on a "choose a password" form; a signed-in
+   artist can change their password under Account.
 
    Staging and dev (STAGING): no sign-in. A picker of every artist,
    clearly marked as staging-only, lets anyone testing work as any of
@@ -11,7 +14,7 @@
    rows (env 0). Everything past the picker or sign-in asks only for
    `studio.artistId`. */
 
-function studioPicker() {
+function studioPicker(state) {
     var rows = loadLocal("artists").map(function (a) {
         return '<div class="list__row studio__pick">' +
                    '<p class="list__title">' + esc(a.name) + '</p>' +
@@ -33,6 +36,7 @@ function studioPicker() {
                '</div>' +
                '<h1 class="artist__name studio__title">Studio</h1>' +
                '<p class="artist__medium">Choose an artist to work as.</p>' +
+               (state.notice ? '<p class="studio__notice">' + esc(state.notice) + '</p>' : '') +
            '</section>' +
            '<section class="list"><div class="list__table">' + rows + '</div></section>';
 }
@@ -111,15 +115,8 @@ function studioWorkForm(work) {
                    studioField("Medium", "medium", work.medium, "required") +
                    studioField("Size", "size", work.size, 'required placeholder="90 × 70 cm"') +
                '</div>' +
-               '<div class="form__pair">' +
-                   studioField("Year", "year", work.year, 'required inputmode="numeric"') +
-                   studioField("Price (rands, at least R" + MIN_PRICE + ")", "price", work.price,
-                       'required type="number" min="' + MIN_PRICE + '" step="1"') +
-               '</div>' +
-               '<label class="studio__check">' +
-                   '<input type="checkbox" name="available"' + (work.available ? " checked" : "") + '> ' +
-                   'Available to acquire' +
-               '</label>' +
+               studioField("Year", "year", work.year, 'required inputmode="numeric"') +
+               studioOffers(work) +
                '<div class="studio__field">' +
                    '<label class="studio__check">' +
                        '<input type="checkbox" name="nudity"' + (work.nudity ? " checked" : "") + '> ' +
@@ -138,6 +135,140 @@ function studioWorkForm(work) {
                    '<span class="btn btn--ghost" onclick="cancelWork()">Cancel</span>' +
                '</div>' +
            '</form>';
+}
+
+/* What the work sells: the original (one; marked sold once it has
+   gone) and prints (a price and how many are left). Each checkbox shows
+   or hides its fields; a hidden (disabled) fieldset isn't validated. */
+function studioOffers(work) {
+    var original = sellsOriginal(work), prints = sellsPrints(work);
+    var priceAttrs = 'required type="number" min="' + MIN_PRICE + '" step="1"';
+    return '<div class="studio__offer">' +
+               '<p class="studio__hint">Prices include packing and insured delivery: you ship each sale ' +
+               'yourself, within 7 working days.</p>' +
+               '<label class="studio__check">' +
+                   '<input type="checkbox" name="sell_original" onchange="toggleOffer(this)"' + (original ? " checked" : "") + '> ' +
+                   'Selling the original' +
+               '</label>' +
+               '<fieldset' + (original ? "" : " disabled") + '>' +
+                   studioField("Price of the original (rands, at least R" + MIN_PRICE + ")", "price",
+                       work.price || "", priceAttrs) +
+                   '<label class="studio__check">' +
+                       '<input type="checkbox" name="original_sold"' + (work.id && !work.available ? " checked" : "") + '> ' +
+                       'The original has been sold' +
+                   '</label>' +
+               '</fieldset>' +
+           '</div>' +
+           '<div class="studio__offer">' +
+               '<label class="studio__check">' +
+                   '<input type="checkbox" name="sell_prints" onchange="toggleOffer(this)"' + (prints ? " checked" : "") + '> ' +
+                   'Selling prints' +
+               '</label>' +
+               '<fieldset' + (prints ? "" : " disabled") + '>' +
+                   '<div class="form__pair">' +
+                       studioField("Price of a print (rands, at least R" + MIN_PRICE + ")", "print_price",
+                           work.print_price || "", priceAttrs) +
+                       studioField("Prints available", "prints_available",
+                           work.prints_available == null ? "" : work.prints_available,
+                           'required type="number" min="0" step="1"') +
+                   '</div>' +
+                   '<span class="studio__hint">How many prints you can still sell. It goes down as prints sell; ' +
+                   'at 0 the work shows as sold out.</span>' +
+               '</fieldset>' +
+           '</div>';
+}
+
+function toggleOffer(box) {
+    box.closest(".studio__offer").querySelector("fieldset").disabled = !box.checked;
+}
+
+/* ---- Payouts: the artist's bank account ----
+   Stored privately. Online, saving it also sets up the artist's Paystack
+   subaccount, so each sale's share (less the commission) is paid to them
+   by Paystack directly. Once saved it is only ever shown masked: bank,
+   account type, holder and the last four digits. Online the bank list is
+   Paystack's (`studio.banks`, with each bank's code); offline it is this. */
+
+var BANKS = [
+    "Absa", "African Bank", "Bidvest Bank", "Capitec Bank", "Discovery Bank",
+    "First National Bank (FNB)", "Investec", "Nedbank", "Old Mutual", "Standard Bank",
+    "TymeBank", "Other"
+];
+
+var ACCOUNT_TYPES = { cheque: "Cheque / current", savings: "Savings", business: "Business" };
+
+/* options: [[value, label], …], shown in that order. */
+function studioSelect(label, name, options, value) {
+    return '<label class="studio__field"><span class="eyebrow">' + label + '</span>' +
+               '<select name="' + name + '" required>' +
+                   '<option value="">Choose&hellip;</option>' +
+                   options.map(function (o) {
+                       return '<option value="' + esc(o[0]) + '"' + (o[0] === value ? " selected" : "") + '>' +
+                                  esc(o[1]) + '</option>';
+                   }).join("") +
+               '</select>' +
+           '</label>';
+}
+
+function studioPayout(state) {
+    var bank = state.bank;
+    var intro = '<p class="eyebrow">Payouts</p>' +
+                '<p class="studio__hint">The account your share of each sale is paid into, after SAAM&rsquo;s ' +
+                '10% commission and Paystack&rsquo;s fee. Your works can only be bought once it is set up. ' +
+                'Only SAAM&rsquo;s systems can read it, and it is never shown in full again.</p>';
+
+    if (bank && !state.bankEditing) {
+        return '<div class="studio__payout">' + intro +
+                   '<p class="studio__payout-saved">' + esc(bank.bank) + ' &middot; ' +
+                       esc(ACCOUNT_TYPES[bank.account_type] || bank.account_type) +
+                       ' account ending ' + esc(bank.account_last4) + '<br>' + esc(bank.account_holder) + '</p>' +
+                   payoutStatus(bank) +
+                   '<div class="studio__actions">' +
+                       '<span class="btn btn--ghost" onclick="studio.bankEditing = true">Change bank details</span>' +
+                       (state.bankSaved ? '<span class="accent">Saved.</span>' : '') +
+                   '</div>' +
+               '</div>';
+    }
+
+    // option values are Paystack's codes online, the names offline
+    var banks = state.banks
+        ? state.banks.map(function (b) { return [b.code, b.name]; })
+        : BANKS.map(function (name) { return [name, name]; });
+    var types = Object.keys(ACCOUNT_TYPES).map(function (k) { return [k, ACCOUNT_TYPES[k]]; });
+    return '<div class="studio__payout">' + intro +
+               '<form class="form" onsubmit="saveBank(event)" autocomplete="off">' +
+                   studioField("Account holder", "account_holder", bank ? bank.account_holder : "", "required") +
+                   studioSelect("Bank", "bank", banks, bank ? (state.banks ? bank.bank_code : bank.bank) : "") +
+                   '<div class="form__pair">' +
+                       studioField("Account number", "account_number", "",
+                           'required inputmode="numeric" pattern="[0-9 \\-]{6,20}"' +
+                           (bank ? ' placeholder="ending ' + esc(bank.account_last4) + '"' : '')) +
+                       studioSelect("Account type", "account_type", types, bank ? bank.account_type : "") +
+                   '</div>' +
+                   '<p class="studio__hint">For your protection, the gallery is emailed whenever these details change.</p>' +
+                   (state.bankError ? '<p class="studio__error">' + esc(state.bankError) + '</p>' : '') +
+                   '<div class="studio__actions">' +
+                       '<button class="btn btn--solid" type="submit"' + (state.bankBusy ? " disabled" : "") + '>' +
+                           (state.bankBusy ? "Saving&hellip;" : "Save bank details") + '</button>' +
+                       (bank ? '<span class="btn btn--ghost" onclick="studio.bankEditing = false; studio.bankError = \'\'">Cancel</span>' : '') +
+                   '</div>' +
+               '</form>' +
+           '</div>';
+}
+
+/* Whether Paystack pays this account out automatically. */
+function payoutStatus(bank) {
+    if (bank.connected === undefined) return "";          // offline: nothing to connect
+    if (!bank.connected) {
+        return '<p class="studio__hint">Not yet connected for automatic payouts' +
+               (bank.message === "payments not live" ? ': that happens when card payments go live, soon.'
+                : bank.message === "no bank code" ? '. Choose your bank again under Change bank details to connect it.'
+                : bank.message ? '. Paystack said: &ldquo;' + esc(bank.message) + '&rdquo;. Check the bank and account number.'
+                : '.') + ' Your works can be bought once it is.</p>';
+    }
+    return '<p class="studio__hint">Connected: Paystack pays your share of each sale into this account' +
+           (bank.verified ? ', and has verified it' + (bank.paystack_name ? ' in the name of ' + esc(bank.paystack_name) : '') : '') +
+           '.</p>';
 }
 
 /* The nudity review's state, where it keeps a work off the wall. */
@@ -166,26 +297,103 @@ function studioWorkRow(work, state) {
 }
 
 function studioSignIn(state) {
+    var notice = state.notice ? '<p class="studio__notice">' + esc(state.notice) + '</p>' : '';
+    var error = state.error ? '<p class="studio__error">' + esc(state.error) + '</p>' : '';
+    if (state.forgot) {
+        return '<section class="artist__head studio__signin">' +
+                   '<span class="back" onclick="studio.forgot = false; studio.error = \'\'">' + backArrow() + 'Sign in</span>' +
+                   '<h1 class="artist__name studio__title">Forgot password</h1>' +
+                   '<p class="artist__medium">Enter your studio email and we&rsquo;ll send a link to choose a new password.</p>' +
+                   '<form class="form studio__signin-form" onsubmit="sendPasswordReset(event)">' +
+                       studioField("Email", "email", "", 'required type="email" autocomplete="username"') +
+                       error +
+                       '<div class="studio__actions">' +
+                           '<button class="btn btn--solid" type="submit"' + (state.busy ? " disabled" : "") + '>' +
+                               (state.busy ? "Sending&hellip;" : "Send the link") + '</button>' +
+                       '</div>' +
+                   '</form>' +
+               '</section>';
+    }
     return '<section class="artist__head studio__signin">' +
                '<span class="back" onclick="goHome()">' + backArrow() + 'Gallery</span>' +
                '<h1 class="artist__name studio__title">Studio</h1>' +
-               '<p class="artist__medium">Sign in with the email and password the gallery gave you.</p>' +
+               '<p class="artist__medium">Sign in with your email and the password you chose.</p>' +
+               notice +
                '<form class="form studio__signin-form" onsubmit="signIn(event)">' +
                    studioField("Email", "email", "", 'required type="email" autocomplete="username"') +
                    studioField("Password", "password", "", 'required type="password" autocomplete="current-password"') +
-                   (state.error ? '<p class="studio__error">' + esc(state.error) + '</p>' : '') +
+                   error +
                    '<div class="studio__actions">' +
                        '<button class="btn btn--solid" type="submit"' + (state.busy ? " disabled" : "") + '>' +
                            (state.busy ? "Signing in&hellip;" : "Sign in") + '</button>' +
+                       '<span class="studio__link" onclick="studio.forgot = true; studio.error = \'\'; studio.notice = \'\'">Forgot password?</span>' +
                    '</div>' +
                '</form>' +
            '</section>';
 }
 
+/* The shortest password the studio accepts (set the same, or lower, in
+   Supabase: Authentication → Providers → Email → Minimum password length). */
+var MIN_PASSWORD = 10;
+
+/* Choosing a password: after the gallery's invite (`invite`) or a
+   "Forgot password?" link (`recovery`). */
+function studioSetPassword(state) {
+    var invite = state.passwordMode === "invite";
+    return '<section class="artist__head studio__signin">' +
+               '<h1 class="artist__name studio__title">' + (invite ? "Welcome to SAAM" : "New password") + '</h1>' +
+               '<p class="artist__medium">' + (invite
+                   ? "Choose a password for your studio. You&rsquo;ll sign in with it and your email."
+                   : "Choose a new password for your studio.") + '</p>' +
+               '<form class="form studio__signin-form" onsubmit="setPassword(event)">' +
+                   studioPasswordFields() +
+                   (state.error ? '<p class="studio__error">' + esc(state.error) + '</p>' : '') +
+                   '<div class="studio__actions">' +
+                       '<button class="btn btn--solid" type="submit"' + (state.busy ? " disabled" : "") + '>' +
+                           (state.busy ? "Saving&hellip;" : "Save password") + '</button>' +
+                   '</div>' +
+               '</form>' +
+           '</section>';
+}
+
+function studioPasswordFields() {
+    return studioField("New password (at least " + MIN_PASSWORD + " characters)", "password", "",
+               'required type="password" autocomplete="new-password" minlength="' + MIN_PASSWORD + '"') +
+           studioField("New password again", "confirm", "", 'required type="password" autocomplete="new-password"');
+}
+
+/* A signed-in artist's own login: change the password. Production only —
+   the staging studio has no login. */
+function studioAccount(state) {
+    if (STAGING) return "";
+    var intro = '<p class="eyebrow">Account</p>';
+    if (!state.passwordEditing) {
+        return '<div class="studio__payout">' + intro +
+                   (state.passwordSaved ? '<p class="studio__notice">Your password is changed.</p>' : '') +
+                   '<div class="studio__actions">' +
+                       '<span class="btn btn--ghost" onclick="studio.passwordEditing = true; studio.passwordSaved = false; studio.passwordError = \'\'">Change password</span>' +
+                   '</div>' +
+               '</div>';
+    }
+    return '<div class="studio__payout">' + intro +
+               '<form class="form" onsubmit="changePassword(event)" autocomplete="off">' +
+                   studioField("Current password", "current", "", 'required type="password" autocomplete="current-password"') +
+                   studioPasswordFields() +
+                   (state.passwordError ? '<p class="studio__error">' + esc(state.passwordError) + '</p>' : '') +
+                   '<div class="studio__actions">' +
+                       '<button class="btn btn--solid" type="submit"' + (state.passwordBusy ? " disabled" : "") + '>' +
+                           (state.passwordBusy ? "Saving&hellip;" : "Change password") + '</button>' +
+                       '<span class="btn btn--ghost" onclick="studio.passwordEditing = false">Cancel</span>' +
+                   '</div>' +
+               '</form>' +
+           '</div>';
+}
+
 function studioTemplate(state) {
     if (!state.visible) return "";
+    if (state.passwordMode) return '<div class="fade">' + studioSetPassword(state) + '</div>';
     if (!state.artistId) {
-        return '<div class="fade">' + (STAGING ? studioPicker() : studioSignIn(state)) + '</div>';
+        return '<div class="fade">' + (STAGING ? studioPicker(state) : studioSignIn(state)) + '</div>';
     }
 
     var a = loadLocal("artists").filter(function (row) { return row.id === state.artistId; })[0];
@@ -197,6 +405,7 @@ function studioTemplate(state) {
                    '<span class="back" onclick="leaveStudio()">' +
                        (STAGING ? backArrow() + "Switch artist" : "Sign out") + '</span>' +
                    (state.error && !state.editing ? '<p class="studio__error">' + esc(state.error) + '</p>' : '') +
+                   (state.notice ? '<p class="studio__notice">' + esc(state.notice) + '</p>' : '') +
                    '<div class="artist__head-grid">' +
                        '<div>' +
                            '<p class="eyebrow studio__eyebrow">Studio</p>' +
@@ -205,7 +414,11 @@ function studioTemplate(state) {
                                '<a class="underlined" href="' + esc(artistPath(a.id)) + '" ' +
                                   'onclick="return follow(event, function () { openArtist(' + a.id + '); })">View public page</a></p>' +
                        '</div>' +
-                       studioDetails(a, state.saved) +
+                       '<div>' +
+                           studioDetails(a, state.saved) +
+                           studioPayout(state) +
+                           studioAccount(state) +
+                       '</div>' +
                    '</div>' +
                '</section>' +
 
@@ -215,7 +428,7 @@ function studioTemplate(state) {
                        (state.editing === "new" ? "" :
                            '<span class="btn btn--solid" onclick="newWork()">Add a work</span>') +
                    '</div>' +
-                   (state.editing === "new" ? studioWorkForm(state.draft || { available: true }) : "") +
+                   (state.editing === "new" ? studioWorkForm(state.draft || { available: true, sell_original: true }) : "") +
                    '<div class="list__table">' +
                        (works.length
                            ? works.map(function (w) { return studioWorkRow(w, state); }).join("")
@@ -227,7 +440,10 @@ function studioTemplate(state) {
 
 var studio = mount(
     document.getElementById("studio"),
-    { visible: false, artistId: null, editing: null, draft: null, deleting: null, saved: false, error: "", busy: false },
+    { visible: false, artistId: null, editing: null, draft: null, deleting: null, saved: false, error: "", busy: false,
+      bank: null, bankEditing: false, bankSaved: false, bankError: "", bankBusy: false, banks: null,
+      notice: "", forgot: false, passwordMode: null,
+      passwordEditing: false, passwordSaved: false, passwordError: "", passwordBusy: false },
     studioTemplate
 );
 
@@ -274,6 +490,64 @@ function accessToken() {
     if (auth.expires_at - 60000 > Date.now()) return Promise.resolve(auth.access_token);
     return authRequest("refresh_token", { refresh_token: auth.refresh_token })
         .then(function (fresh) { return fresh.access_token; });
+}
+
+/* Where the invite and reset emails send the artist back to. */
+function studioLinkTarget() {
+    return new URL("studio", document.baseURI).href;
+}
+
+/* An invite or reset link brings the artist here with a session in the
+   address's #fragment (type=invite or type=recovery), or an error if
+   the link has expired. Called once at start, before any route. */
+function authLinkFromHash() {
+    if (location.hash.length < 2) return;
+    var p = {};
+    location.hash.slice(1).split("&").forEach(function (kv) {
+        var i = kv.indexOf("=");
+        if (i > 0) p[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, " "));
+    });
+    if (!p.access_token && !p.error) return false;
+    // tokens out of the address bar, and on to the studio (a link that
+    // fell back to the Site URL lands on the home page)
+    history.replaceState(null, "", ROUTING ? BASE + "studio" : location.pathname + location.search);
+    if (p.error) {
+        studio.error = p.error_code === "otp_expired"
+            ? "That link has expired or was already used. Use Forgot password? for a new one."
+            : "That link didn't work. Use Forgot password? for a new one.";
+        return true;
+    }
+    storeAuth({
+        access_token: p.access_token, refresh_token: p.refresh_token,
+        expires_at: Date.now() + Number(p.expires_in || 3600) * 1000
+    });
+    studio.passwordMode = p.type === "invite" ? "invite" : "recovery";
+    return true;
+}
+
+/* Set the signed-in user's password (Supabase Auth: PUT /user). */
+function updatePassword(password) {
+    return accessToken().then(function (token) {
+        return fetch(SUPABASE_URL + "/auth/v1/user", {
+            method: "PUT",
+            headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+            body: JSON.stringify({ password: password })
+        });
+    }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok) throw { status: res.status, body: data };
+            return data;
+        });
+    });
+}
+
+/* The email the stored session belongs to, from its access token. */
+function sessionEmail() {
+    var auth = loadAuth();
+    try {
+        var part = auth.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        return JSON.parse(atob(part)).email || "";
+    } catch (e) { return ""; }
 }
 
 /* Send a work's photograph to the work-image function, which scales it
@@ -336,7 +610,7 @@ function studioFailed(err) {
 /* Opening the studio online: if a login is stored, find its artist. */
 function resumeStudio() {
     //online-start
-    if (STAGING || studio.artistId || !loadAuth()) return;
+    if (STAGING || studio.artistId || studio.passwordMode || !loadAuth()) return;
     studio.busy = true;
     studioCall("me", {}).then(function (data) {
         studio.busy = false;
@@ -370,6 +644,102 @@ function signIn(event) {
     //online-end
 }
 
+/* ---- Passwords ---- */
+
+function newPasswordProblem(form) {
+    var pw = form.elements.password.value;
+    if (pw.length < MIN_PASSWORD) return "Use at least " + MIN_PASSWORD + " characters.";
+    if (pw !== form.elements.confirm.value) return "The two new passwords are not the same.";
+    return "";
+}
+
+function passwordFailed(err) {
+    var code = err && err.body && (err.body.error_code || err.body.code);
+    return code === "same_password" ? "That is your current password. Choose a different one."
+         : code === "weak_password" ? "That password is too easy to guess. Choose a longer one."
+         : err && err.status === 401 ? "Your session has ended. Use Forgot password? for a new link."
+         : err && err.status === 429 ? "Too many tries. Wait a minute and try again."
+         : "That didn't save. Check your connection and try again.";
+}
+
+/* After an invite or reset link: save the chosen password, then in. */
+function setPassword(event) {
+    event.preventDefault();
+    var problem = newPasswordProblem(event.target);
+    if (problem) { studio.error = problem; return; }
+    //online-start
+    studio.error = "";
+    studio.busy = true;
+    var invite = studio.passwordMode === "invite";
+    updatePassword(event.target.elements.password.value).then(function () {
+        studio.busy = false;
+        studio.passwordMode = null;
+        studio.notice = invite ? "Your password is saved. Welcome to your studio." : "Your password is saved.";
+        resumeStudio();
+    }).catch(function (err) {
+        studio.busy = false;
+        studio.error = passwordFailed(err);
+    });
+    //online-end
+}
+
+/* "Forgot password?": Supabase emails a link back to the studio. It
+   answers the same whether or not the email has an account. */
+function sendPasswordReset(event) {
+    event.preventDefault();
+    //online-start
+    var email = formValues(event.target, ["email"]).email;
+    studio.error = "";
+    studio.busy = true;
+    fetch(SUPABASE_URL + "/auth/v1/recover?redirect_to=" + encodeURIComponent(studioLinkTarget()), {
+        method: "POST",
+        headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email })
+    }).then(function (res) {
+        studio.busy = false;
+        if (res.status === 429) {
+            studio.error = "A link was sent very recently. Wait a minute, then try again.";
+            return;
+        }
+        if (!res.ok) throw res;
+        studio.forgot = false;
+        studio.notice = "If " + email + " has a studio, a link to choose a new password is on its way. " +
+                        "It works once, and only for a short while.";
+    }).catch(function () {
+        studio.busy = false;
+        studio.error = "That didn't send. Check your connection and try again.";
+    });
+    //online-end
+}
+
+/* Account: change the password, after checking the current one. */
+function changePassword(event) {
+    event.preventDefault();
+    var form = event.target;
+    var problem = newPasswordProblem(form);
+    if (problem) { studio.passwordError = problem; return; }
+    //online-start
+    studio.passwordError = "";
+    studio.passwordBusy = true;
+    authRequest("password", { email: sessionEmail(), password: form.elements.current.value })
+        .catch(function (err) {
+            if (err && err.status === 400) throw { current: true };
+            throw err;
+        })
+        .then(function () { return updatePassword(form.elements.password.value); })
+        .then(function () {
+            studio.passwordBusy = false;
+            studio.passwordEditing = false;
+            studio.passwordSaved = true;
+        })
+        .catch(function (err) {
+            studio.passwordBusy = false;
+            studio.passwordError = err && err.current ? "Your current password isn't right."
+                                                      : passwordFailed(err);
+        });
+    //online-end
+}
+
 /* ---- Handlers ---- */
 
 function enterStudio(id) {
@@ -378,7 +748,84 @@ function enterStudio(id) {
     studio.deleting = null;
     studio.saved = false;
     studio.error = "";
+    resetBank();
+    loadBank();
     window.scrollTo({ top: 0 });
+}
+
+function resetBank() {
+    studio.bank = null;
+    studio.bankEditing = false;
+    studio.bankSaved = false;
+    studio.bankError = "";
+    studio.bankBusy = false;
+}
+
+/* The account as the studio may show it: never the full number. */
+function maskBank(row) {
+    return row && {
+        account_holder: row.account_holder, bank: row.bank, account_type: row.account_type,
+        account_last4: String(row.account_number).slice(-4)
+    };
+}
+
+function loadBank() {
+    //online-start
+    studioCall("bank", {}).then(function (data) {
+        studio.bank = data.bank;
+    }).catch(function () { /* the form shows; saving will say what's wrong */ });
+    if (!studio.banks) {
+        studioCall("banks", {}).then(function (data) {
+            if (data.banks && data.banks.length) studio.banks = data.banks;
+        }).catch(function () { /* fall back to the plain list */ });
+    }
+    return;
+    //online-end
+    var id = studio.artistId;
+    studio.bank = maskBank(loadLocal("bank_accounts").filter(function (r) { return r.artist_id === id; })[0]);
+}
+
+function saveBank(event) {
+    event.preventDefault();
+    var v = formValues(event.target, ["account_holder", "bank", "account_number", "account_type"]);
+    if (studio.banks) {
+        // the select holds Paystack's code; keep its name for display
+        v.bank_code = v.bank;
+        v.bank = (studio.banks.filter(function (b) { return b.code === v.bank_code; })[0] || {}).name || v.bank;
+    }
+    v.account_number = v.account_number.replace(/[\s-]/g, "");
+    if (!/^[0-9]{6,16}$/.test(v.account_number)) {
+        studio.bankError = "An account number is 6 to 16 digits.";
+        return;
+    }
+    studio.bankError = "";
+    studio.bankBusy = true;
+
+    //online-start
+    studioCall("update_bank", { bank: v }).then(function (data) {
+        bankSaved(data.bank);
+    }).catch(function (err) {
+        studio.bankBusy = false;
+        if (err && err.status === 401) return studioFailed(err);
+        studio.bankError = err && err.status === 400
+            ? "Check the details: every field is needed, and the account number is 6 to 16 digits."
+            : err && err.status === 429 ? "Too many changes at once. Wait a minute and try again."
+            : "That did not save. Check your connection and try again.";
+    });
+    return;
+    //online-end
+
+    var row = Object.assign({ artist_id: studio.artistId }, v);
+    var rows = loadLocal("bank_accounts").filter(function (r) { return r.artist_id !== studio.artistId; });
+    saveLocal("bank_accounts", rows.concat([Object.assign({ id: nextLocalId("bank_accounts") }, row)]));
+    bankSaved(maskBank(row));
+}
+
+function bankSaved(masked) {
+    studio.bankBusy = false;
+    studio.bankEditing = false;
+    studio.bank = masked;
+    studio.bankSaved = Date.now();
 }
 
 function leaveStudio() {
@@ -398,6 +845,13 @@ function leaveStudio() {
     studio.saved = false;
     studio.error = "";
     studio.busy = false;
+    studio.notice = "";
+    studio.forgot = false;
+    studio.passwordMode = null;
+    studio.passwordEditing = false;
+    studio.passwordSaved = false;
+    studio.passwordError = "";
+    resetBank();
 }
 
 /* Trimmed text values from a submitted form, by input name. */
@@ -428,7 +882,7 @@ function saveArtist(event) {
 }
 
 function artistSaved() {
-    gallery.artists = loadLocal("artists");
+    gallery.artists = rosterArtists();
     studio.saved = Date.now();          // a fresh value each save, so it always re-renders
 }
 
@@ -455,16 +909,21 @@ function saveWork(event) {
     event.preventDefault();
     var form = event.target;
     var v = formValues(form, ["title", "medium", "size", "year"]);
-    v.price = Math.max(0, Math.round(Number(form.elements.price.value) || 0));
-    v.available = form.elements.available.checked;
+    function whole(name) { return Math.max(0, Math.round(Number(form.elements[name].value) || 0)); }
+    v.sell_original = form.elements.sell_original.checked;
+    v.price = whole("price");
+    v.available = !form.elements.original_sold.checked;
+    v.sell_prints = form.elements.sell_prints.checked;
+    v.print_price = whole("print_price");
+    v.prints_available = whole("prints_available");
     v.nudity = form.elements.nudity.checked;
     var file = form.elements.image.files[0] || null;
     var remove = !!(form.elements.remove_image && form.elements.remove_image.checked);
     // the form re-renders while saving; keep what was typed so a failed
     // save doesn't throw it away (a picked file must be picked again)
     studio.draft = Object.assign({}, studio.editing === "new" ? {} : workById(studio.editing), v);
-    if (v.price < MIN_PRICE) {
-        studio.error = "The lowest price a work can be listed at is R" + MIN_PRICE + ".";
+    if (v.sell_original && v.price < MIN_PRICE || v.sell_prints && v.print_price < MIN_PRICE) {
+        studio.error = "The lowest price a work or a print can be listed at is R" + MIN_PRICE + ".";
         return;
     }
     studio.error = "";
@@ -559,7 +1018,7 @@ function deleteWork(id) {
    so the cart never points at a work that no longer exists. */
 function workDeleted(id) {
     saveLocal("works", loadLocal("works").filter(function (w) { return w.id !== id; }));
-    cart.items = cart.items.filter(function (row) { return row.work_id !== id; });
+    cart.items = cart.items.filter(function (row) { return row.work_id !== id; });   // both kinds
     persistCart();
     studio.deleting = null;
     if (studio.editing === id) studio.editing = null;
@@ -570,5 +1029,5 @@ function workDeleted(id) {
    all the studio and the gallery need after a change. */
 function refreshAfterWorks() {
     studio.saved = false;
-    gallery.artists = loadLocal("artists");
+    gallery.artists = rosterArtists();
 }

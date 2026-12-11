@@ -399,6 +399,9 @@ input, textarea, button { font-family: inherit; }
 .cart__title { margin: 0; font-family: var(--serif); font-size: 18px; font-style: italic; }
 .cart__sub { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-45); }
 .cart__remove { font-size: 12px; color: var(--ink-45); cursor: pointer; }
+.cart__qty { display: inline-flex; align-items: center; gap: 12px; margin-top: 6px; font-size: 13px; }
+.cart__step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+              border: 1px solid var(--rule-22); cursor: pointer; user-select: none; }
 .cart__total { display: flex; justify-content: space-between; margin: 24px 0 8px; font-size: 15px; }
 .cart__note { margin: 0 0 24px; font-size: 12.5px; color: var(--ink-45); }
 .cart__done { margin: 0 0 16px; font-family: var(--serif); font-size: 26px; line-height: 1.3; }
@@ -417,7 +420,7 @@ input, textarea, button { font-family: inherit; }
 
 .form { display: flex; flex-direction: column; gap: 14px; }
 .form__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.form input, .form textarea {
+.form input, .form textarea, .form select {
     padding: 13px 14px;
     border: 1px solid rgba(17, 17, 16, .2);
     background: #fff;
@@ -444,10 +447,41 @@ input, textarea, button { font-family: inherit; }
 .studio__empty { padding: 20px 0; }
 .studio__error { margin: 18px 0 0; font-size: 14px; color: var(--error); }
 .studio__signin-form { max-width: 420px; margin-top: 36px; }
+.studio__notice { max-width: 640px; margin: 18px 0 0; font-size: 14px; line-height: 1.6; color: var(--ink-70); }
+.studio__link { cursor: pointer; color: var(--ink-70); text-decoration: underline; text-underline-offset: 3px; }
+.studio__link:hover { color: var(--ink); }
+
+/* ---- Admin: applications ---- */
+
+.admin__who { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-45); }
+.admin__tabs { display: flex; gap: 22px; flex-wrap: wrap; margin: 32px 0 8px; border-bottom: 1px solid var(--rule); }
+.admin__tab { padding: 10px 0; cursor: pointer; font-size: 14px; color: var(--ink-45); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.admin__tab--on { color: var(--ink); border-bottom-color: var(--ink); }
+.admin__count { font-size: 12px; color: var(--ink-45); }
+.admin__card { max-width: 760px; padding: 24px 0; border-bottom: 1px solid var(--rule); }
+.admin__card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.admin__name { margin: 0; font-size: 22px; font-weight: 400; }
+.admin__status { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-45); }
+.admin__status--pending { color: var(--accent); }
+.admin__meta { margin: 6px 0 0; font-size: 14px; color: var(--ink-70); }
+.admin__meta a { color: inherit; }
+.admin__message { margin: 14px 0 16px; font-size: 14.5px; line-height: 1.65; white-space: pre-wrap; }
+.admin__invite-open { margin-top: 24px; }
+.admin__invite { max-width: 760px; margin-top: 28px; padding: 24px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 14px; }
+.admin__invite .eyebrow { margin: 0; }
+.admin__gap { height: 16px; }
+.admin__confirm { margin: 0 0 12px; font-size: 14px; line-height: 1.6; color: var(--ink-70); }
 .studio__image { gap: 10px; }
 .studio__image-current { max-width: 220px; max-height: 160px; object-fit: contain; align-self: flex-start; border: 1px solid var(--rule); }
 .studio__image input[type="file"] { padding: 10px 0; border: 0; background: none; font-size: 13.5px; }
 .studio__hint { font-size: 12.5px; color: var(--ink-45); }
+.studio__offer { margin: 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--rule);
+                 display: flex; flex-direction: column; gap: 12px; }
+.studio__offer fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 12px; }
+.studio__offer fieldset[disabled] { display: none; }
+.studio__payout { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--rule); }
+.form select { font: inherit; font-size: 14px; color: var(--ink); }
+.studio__payout-saved { margin: 0 0 12px; font-size: 14px; color: var(--ink-70); }
 .studio__staging {
     max-width: 640px;
     margin-top: 32px;

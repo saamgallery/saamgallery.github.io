@@ -1,5 +1,8 @@
 // apply — an artist's application to join the gallery on a package.
+// Stored as pending, and emailed to the gallery; approved or declined
+// by the `admin` function.
 
+import { notifyGallery } from "../_shared/notify.ts";
 import { admin, clientIp, cors, EMAIL, hashIp, json, rateLimited, resolveEnv, resolveSession, text, validToken } from "../_shared/common.ts";
 
 const PLANS = ["free", "unlimited"];
@@ -37,5 +40,20 @@ Deno.serve(async (req) => {
     env, session_id: sessionId, plan, name, email, medium, based, link, message,
   });
   if (error) return json(req, 500, { error: "store" });
+
+  // Tell the gallery; replying answers the applicant. Approve or decline
+  // in /admin. A failed email loses nothing: the row is stored.
+  await notifyGallery(env, `New application: ${name}`, [
+    `${name} applied to exhibit at SAAM (${plan === "unlimited" ? "Unlimited" : "Free"} package).`,
+    "",
+    `Email:  ${email}`,
+    `Medium: ${medium}`,
+    `Based:  ${based}`,
+    `Link:   ${link || "(none)"}`,
+    "",
+    message,
+    "",
+    "Approve or decline it at " + (env === 1 ? "https://saam.gallery" : "https://staging.saam.gallery") + "/admin.",
+  ].join("\n"), email);
   return json(req, 200, { ok: true });
 });

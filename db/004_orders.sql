@@ -2,7 +2,8 @@
 --  004 — orders and the works on them.
 --  Private (RLS-on, no policies); written by the `order` function,
 --  which prices the works itself rather than trusting the browser.
---  No payment details are stored — the gallery follows up by email.
+--  Payment status columns are added in 009 (Paystack); no card
+--  details are ever stored.
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS orders (
