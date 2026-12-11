@@ -3,7 +3,7 @@
    review and its fee) are also enforced in the studio and the `studio`
    function: keep MIN_PRICE and REVIEW_FEE in step with this text. */
 
-var TERMS_UPDATED = "9 December 2026";
+var TERMS_UPDATED = "11 December 2026";
 
 var TERMS = [
     ["About these terms", [
@@ -22,8 +22,8 @@ var TERMS = [
     ["Listing rules", [
         "Every work must be listed at R200 or more, and so must each print of a work.",
         "Photographs and images of works must be of high quality: sharp, well lit, true to the work\u2019s " +
-        "colours and showing the whole work. To discourage copying, every image is resized to 300 pixels " +
-        "wide when it is uploaded, so the image you provide must be more than 300 pixels wide and of high " +
+        "colours and showing the whole work. To discourage copying, every image is resized to 400 pixels " +
+        "wide when it is uploaded, so the image you provide must be more than 400 pixels wide and of high " +
         "quality. SAAM may remove a work whose images are not.",
         "The title, medium, size and year must describe the work accurately.",
         "Works may not be sexual, violent or illegal, and may not promote hatred, harassment or harm. " +

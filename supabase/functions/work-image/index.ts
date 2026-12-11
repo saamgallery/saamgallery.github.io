@@ -13,7 +13,7 @@ import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import { admin, cors, json } from "../_shared/common.ts";
 import { BUCKET, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
 
-const WIDTH = 300;              // px: every stored image is this wide (see the terms)
+const WIDTH = 400;              // px: every stored image is this wide (see the terms)
 const QUALITY = 82;             // JPEG
 const MAX_UPLOAD = 12 * 1024 * 1024;
 
