@@ -16,7 +16,7 @@ strips every call to it.
 | function | does | limit |
 | --- | --- | --- |
 | `track-visit` | one `page_views` row per load; bots dropped | 60/min per IP |
-| `enquiry` | stores an enquiry about a work or a studio | 5 per 10 min per IP and per session |
+| `enquiry` | stores an enquiry about a work or a studio, and emails it to the gallery (reply-to: the collector) | 5 per 10 min per IP and per session |
 | `apply` | stores an artist's application to join, on a package (`free` / `unlimited`) | 3/hour per IP and per session |
 | `order` | prices the held works from the catalogue, stores the order `pending`, and starts a Paystack transaction (answers its `authorization_url`) | 5/hour per IP and per session |
 | `payment` | the buyer is back from Paystack: verifies the reference with Paystack, settles the order if paid, answers `paid` / `oversold` / `mismatch` / `processing` / `unpaid` | 30 per 10 min per IP |

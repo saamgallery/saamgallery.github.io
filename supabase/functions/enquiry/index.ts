@@ -1,5 +1,8 @@
 // enquiry — an enquiry about one work, or about an artist's studio.
+// Stored, then emailed to the gallery (_shared/notify.ts); replying to
+// the email answers the collector.
 
+import { notifyGallery } from "../_shared/notify.ts";
 import { admin, clientIp, cors, EMAIL, hashIp, json, rateLimited, resolveEnv, resolveSession, text, validToken } from "../_shared/common.ts";
 
 Deno.serve(async (req) => {
@@ -29,18 +32,22 @@ Deno.serve(async (req) => {
   let workId: number | null = null;
   let artistId: number | null = null;
   let subject = "";
+  let about = "";
   if (Number.isInteger(body.work_id)) {
-    const { data: w } = await db.from("works").select("id, title, artist_id, artists(name)")
+    const { data: w } = await db.from("works").select("id, title, year, medium, size, artist_id, artists(name)")
       .eq("id", body.work_id).eq("env", env).maybeSingle();
     if (!w) return json(req, 400, { error: "work" });
     workId = w.id; artistId = w.artist_id;
     // deno-lint-ignore no-explicit-any
     subject = `${w.title} — ${(w as any).artists?.name ?? ""}`;
+    about = [w.title, w.year, w.medium, w.size].filter(Boolean).join(", ") +
+      ` (work ${w.id}), by ${(w as any).artists?.name ?? "?"} (artist ${w.artist_id})`;
   } else if (Number.isInteger(body.artist_id)) {
     const { data: a } = await db.from("artists").select("id, name").eq("id", body.artist_id).eq("env", env).maybeSingle();
     if (!a) return json(req, 400, { error: "artist" });
     artistId = a.id;
     subject = `Studio enquiry — ${a.name}`;
+    about = `${a.name}'s studio (artist ${a.id})`;
   } else {
     return json(req, 400, { error: "subject" });
   }
@@ -50,5 +57,14 @@ Deno.serve(async (req) => {
     env, session_id: sessionId, work_id: workId, artist_id: artistId, subject, name, email, message,
   });
   if (error) return json(req, 500, { error: "store" });
+
+  // A failed email loses nothing: the enquiry is stored.
+  await notifyGallery(env, `Enquiry: ${subject}`, [
+    `${name} <${email}> asked about ${about}:`,
+    "",
+    message,
+    "",
+    "Reply to this email to answer them.",
+  ].join("\n"), email);
   return json(req, 200, { ok: true });
 });
