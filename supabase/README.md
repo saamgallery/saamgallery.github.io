@@ -116,7 +116,7 @@ in `ui/comps/studio.js`).
 
 ## Payments (Paystack)
 
-Buyers pay for the works at checkout; freight is still invoiced by email. The flow is
+Buyers pay for the works at checkout; prices include delivery, which each artist arranges. The flow is
 `order` → Paystack's payment page → back to the site with `?reference=…` →
 `payment`. Separately, Paystack calls `paystack-webhook`. Both settle through
 `mark_order_paid()` (`db/009_payments.sql`, updated in `010`). It runs once

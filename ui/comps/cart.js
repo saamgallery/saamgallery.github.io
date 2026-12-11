@@ -1,8 +1,8 @@
 /* ---- cart — the held collection, checkout and confirmation ----
    Online, Pay stores the order and goes to Paystack to pay for
    the works; Paystack sends the buyer back with ?reference=…, and
-   resumePayment() asks the `payment` function how it went. Freight is
-   invoiced by the gallery afterwards. Until the env takes card payment
+   resumePayment() asks the `payment` function how it went. The artist
+   packs and ships each work; nothing is invoiced afterwards. Until the env takes card payment
    (no Paystack key: production before the live account is approved),
    checkout only says purchases open soon. Offline, the order is only
    acknowledged in the browser. */
@@ -78,7 +78,7 @@ function cartBody(state) {
         return '<div>' +
                    state.items.map(cartLine).join("") +
                    '<div class="cart__total"><span>Subtotal</span><span>' + cartTotal() + '</span></div>' +
-                   '<p class="cart__note">Crating, insured freight and duties are quoted by email after the order.</p>' +
+                   '<p class="cart__note">Prices include packing and insured delivery. Each artist ships their own work.</p>' +
                    '<span class="btn btn--solid btn--block" onclick="toCheckout()">Checkout</span>' +
                '</div>';
     }
@@ -109,10 +109,9 @@ function cartBody(state) {
                    '</div>' +
                    honeypot() +
                    '<p class="cart__note">' + (ONLINE
-                       ? 'You pay for the works securely through Paystack. Crating, insured ' +
-                         'freight and duties are invoiced separately by email.'
-                       : 'No payment is taken here. The gallery confirms the works and ' +
-                         'sends an invoice with the freight quote.') + '</p>' +
+                       ? 'You pay securely through Paystack. The price includes packing and insured ' +
+                         'delivery: each artist ships their work and emails you the tracking details.'
+                       : 'No payment is taken here. This is the offline demo.') + '</p>' +
                    (state.error ? '<p class="form__error">' + esc(state.error) + '</p>' : '') +
                    '<button class="btn btn--solid btn--block" type="submit"' + (state.busy ? ' disabled' : '') + '>' +
                        (state.busy ? (ONLINE ? 'Going to Paystack&hellip;' : 'Placing order&hellip;')
@@ -133,14 +132,13 @@ function cartBody(state) {
 /* The confirmation, by how the order ended (cart.result). */
 var DONE = {
     placed:     '<p class="cart__done">Thank you. Your order is with the gallery.</p>' +
-                '<p class="cart__note">The gallery confirms the works and emails an invoice, with the ' +
-                'freight quote. The artist will be in touch too.</p>',
+                '<p class="cart__note">This is the offline demo: nothing was charged or sent.</p>',
     paid:       '<p class="cart__done">Thank you. Your payment has been received.</p>' +
-                '<p class="cart__note">Paystack emails your receipt. The gallery follows with the ' +
-                'crating and insured freight quote, and the artist will be in touch.</p>',
+                '<p class="cart__note">Paystack emails your receipt. The artist packs and ships your ' +
+                'work within 7 working days and emails you the tracking details.</p>',
     processing: '<p class="cart__done">Thank you. Your payment is still being processed.</p>' +
-                '<p class="cart__note">Paystack emails your receipt once it clears, and the gallery ' +
-                'follows with the freight quote.</p>',
+                '<p class="cart__note">Paystack emails your receipt once it clears. The artist then ' +
+                'packs and ships your work and emails you the tracking details.</p>',
     oversold:   '<p class="cart__done">Your payment was received, but a work sold moments before it.</p>' +
                 '<p class="cart__note">The gallery will refund you for it and be in touch by email.</p>',
     mismatch:   '<p class="cart__done">Your payment was received.</p>' +

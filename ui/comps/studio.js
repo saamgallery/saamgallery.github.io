@@ -140,6 +140,8 @@ function studioOffers(work) {
     var original = sellsOriginal(work), prints = sellsPrints(work);
     var priceAttrs = 'required type="number" min="' + MIN_PRICE + '" step="1"';
     return '<div class="studio__offer">' +
+               '<p class="studio__hint">Prices include packing and insured delivery: you ship each sale ' +
+               'yourself, within 7 working days.</p>' +
                '<label class="studio__check">' +
                    '<input type="checkbox" name="sell_original" onchange="toggleOffer(this)"' + (original ? " checked" : "") + '> ' +
                    'Selling the original' +

@@ -260,7 +260,7 @@ One row each time an artist saves payout details; the gallery is also emailed
 | `env` | smallint | `0` staging, `1` production |
 | `session_id` | bigint | → `sessions.id`, cascade |
 | `name`, `email`, `address`, `city`, `country` | text | from checkout |
-| `total` | integer | rands, summed by the function from `works.price` — what Paystack charges (freight is invoiced separately) |
+| `total` | integer | rands, summed by the function from `works.price` — what Paystack charges; prices include delivery, which the artist arranges |
 | `status` | text | `pending` (sent to Paystack), `paid`, `oversold` (paid, but a work sold first — refund it), `mismatch` (Paystack's amount or currency differed — check it), or `invoiced` (placed before payments) |
 | `reference` | text, unique | the Paystack transaction reference, `saam-<env>-<uuid>`; null on `invoiced` orders |
 | `paystack_id` | bigint | Paystack's transaction id |
@@ -282,7 +282,7 @@ One row each time an artist saves payout details; the gallery is also emailed
 `orders.total` is the sum of `price × quantity`.
 
 **Payment (stg / prd).** Checkout charges the works' total through
-**Paystack**; crating, freight and duties are still invoiced by email. The
+**Paystack**; prices include packing and delivery, which each artist arranges. The
 `order` function stores the order as `pending` and sends the buyer to
 Paystack's payment page. Paystack then notifies `paystack-webhook`, and brings the buyer back
 to the site with `?reference=…`, where the cart asks `payment` how it went.

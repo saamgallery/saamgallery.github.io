@@ -4,7 +4,7 @@
 // answer carries Paystack's authorization_url for the browser to go to;
 // Paystack brings the buyer back to return_url?reference=…, where
 // `payment` (and, independently, `paystack-webhook`) settles it.
-// Freight is not charged here — the gallery invoices it by email.
+// Prices include delivery: each artist packs and ships their own work.
 // An env with no Paystack key yet (production, until the live account is
 // approved) takes no orders at all: 503 { error: "not_live" }.
 //

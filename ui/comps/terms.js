@@ -65,7 +65,10 @@ var TERMS = [
         "reproduce the work commercially without the artist’s permission."
     ]],
     ["Sales, delivery and returns", [
-        "Prices are in South African rand. A sale is complete once payment has cleared through Paystack.",
+        "Prices are in South African rand and include packing and insured delivery, so artists should " +
+        "set their prices with that in mind. SAAM charges the buyer nothing more. Import duties or taxes " +
+        "charged outside South Africa are the buyer’s. A sale is complete once payment has cleared " +
+        "through Paystack.",
         "The artist packs and sends the work, insured for its full price, within 7 working days of the sale, " +
         "and gives the buyer the tracking details. The work is at the artist’s risk until it is delivered.",
         "A work that arrives damaged must be reported to hello@saam.gallery within 48 hours of delivery, with " +
