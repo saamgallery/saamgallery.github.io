@@ -18,7 +18,7 @@ strips every call to it.
 | `track-visit` | one `page_views` row per load; bots dropped | 60/min per IP |
 | `enquiry` | stores an enquiry about a work or a studio, and emails it to the artist's login email (reply-to: the collector); to the gallery if the artist has no login | 5 per 10 min per IP and per session |
 | `apply` | stores an artist's application to join, on a package (`free` / `unlimited`) | 3/hour per IP and per session |
-| `order` | prices the held works from the catalogue, stores the order `pending`, and starts a Paystack transaction (answers its `authorization_url`) | 5/hour per IP and per session |
+| `order` | prices the held works from the catalogue, stores the order `pending` (with the `terms_version` the buyer accepted), and starts a Paystack transaction (answers its `authorization_url`) | 5/hour per IP and per session |
 | `payment` | the buyer is back from Paystack: verifies the reference with Paystack, settles the order if paid, answers `paid` / `oversold` / `mismatch` / `processing` / `unpaid` | 30 per 10 min per IP |
 | `paystack-webhook` | Paystack's `charge.success` notice: checks the signature (HMAC-SHA512 with the secret key), settles the order | — (signed) |
 | `studio` | the artist's own `artists` row, `works` and payout account (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`, `bank`, `update_bank`, `banks`), and their acceptance of the artist terms (`terms`, `accept_terms`); saving an account creates the artist's Paystack subaccount; changes are refused (403 `terms`) until the current artist terms are accepted | 120/min per user (staging: per IP) |
@@ -56,7 +56,9 @@ the artist's own login (401 otherwise).
    delivery options to `artists` (`courier`, `courier_price`, `pickup`,
    `pickup_price`, public) and `delivery` / `delivery_total` to `orders`. `016`
    adds `orders.artists_notified_at`, for the sale emails. `017` adds
-   `artist_terms_acceptances` (see [Artist terms](#artist-terms)).
+   `artist_terms_acceptances` (see [Artist terms](#artist-terms)). `018` adds
+   `orders.terms_version`: the version of the terms and conditions the buyer
+   accepted at checkout (`TERMS_VERSION` in `ui/comps/terms.js`).
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash

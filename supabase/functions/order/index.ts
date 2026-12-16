@@ -193,6 +193,8 @@ Deno.serve(async (req) => {
     .insert({
       env, session_id: sessionId, ...f, total, delivery, delivery_total: deliveryTotal,
       status: "pending", reference, split: shares,
+      // the terms the buyer accepted at checkout (null: a page from before the checkbox)
+      terms_version: text(body.terms_version, 20) || null,
     })
     .select("id").single();
   if (error) return json(req, 500, { error: "store" });

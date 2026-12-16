@@ -4,13 +4,18 @@
    agreement in artist-terms.js; the delivery deadlines and refunds are
    stated here too, from the buyer's side: keep the two in step. */
 
+/* TERMS_VERSION goes with every order (the buyer accepts these terms at
+   checkout, and orders.terms_version records which): change it, as a
+   date, when the text changes materially. */
+var TERMS_VERSION = "2026-12-16";
 var TERMS_UPDATED = "16 December 2026";
 
 var TERMS = [
     ["About these terms", [
         "These terms are an agreement between you and SAAM Gallery, Cape Town (“SAAM”, “we”). " +
         "They apply to everyone who uses saam.gallery: artists who exhibit and sell their work here, and " +
-        "buyers who acquire it. By applying to exhibit, uploading a work or buying one, you accept them.",
+        "buyers who acquire it. By applying to exhibit or uploading a work you accept them, and a buyer " +
+        "accepts them at checkout, before paying.",
         "Questions about these terms go to hello@saam.gallery."
     ]],
     ["For artists", [
