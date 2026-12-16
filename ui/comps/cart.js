@@ -170,6 +170,11 @@ function cartBody(state) {
                        '</div>' +
                    '</fieldset>' +
                    honeypot() +
+                   '<label class="cart__choice cart__terms">' +
+                       '<input type="checkbox" name="accept_terms" required> ' +
+                       '<span>I accept the <a href="terms" target="_blank" rel="noopener">terms and conditions</a>, ' +
+                       'including delivery, returns and refunds.</span>' +
+                   '</label>' +
                    '<p class="cart__note">' + (ONLINE
                        ? 'You pay securely through Paystack. ' + deliveryNote()
                        : 'No payment is taken here. This is the offline demo.') + '</p>' +
@@ -347,6 +352,10 @@ function backToCart() { cart.stage = "cart"; }
 function placeOrder(event) {
     event.preventDefault();
     var f = event.target.elements;
+    if (!f.accept_terms.checked) {
+        cart.error = "Please accept the terms and conditions to continue.";
+        return;
+    }
 
     //online-start
     cart.error = "";
@@ -362,6 +371,7 @@ function placeOrder(event) {
         }, {}),
         name: f.name.value, email: f.email.value, address: f.address.value,
         city: f.city.value, country: f.country.value, website: f.website.value,
+        terms_version: TERMS_VERSION,
         return_url: document.baseURI
     }).then(function (data) {
         if (data.authorization_url) {

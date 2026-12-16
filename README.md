@@ -91,7 +91,7 @@ ui/comps/artist.js        artist detail: the hang, then the price list
 ui/comps/lightbox.js      one work, large, over the page
 ui/comps/cart.js          held collection → checkout → confirmation
 ui/comps/enquiry.js       enquiry form, for a work or an artist's studio
-ui/comps/studio.js        artist studio: sign-in, passwords, an artist's details, add/edit/delete their works
+ui/comps/studio.js        artist studio: sign-in, passwords, accepting the artist terms, an artist's details, add/edit/delete their works
 ui/comps/admin.js         /admin: the gallery approves or declines applications (approval invites the artist)
 db/NNN_*.sql              the Supabase schema and catalogue seed, applied in order
 supabase/functions/       edge functions: track-visit, enquiry, order, payment, paystack-webhook, studio, work-image, apply, admin (+ _shared)
@@ -392,6 +392,7 @@ Every view has its own path, so an artist or a single work can be linked to:
 | `/pricing` | the two packages for artists (Free and Unlimited) |
 | `/apply` | the application form; a package's Join button opens it with that package chosen |
 | `/terms` | the terms and conditions, linked from the footer |
+| `/artist-terms` | the artist terms, which every artist accepts when they first choose a password; linked from the footer while an artist is signed in |
 
 - **Slugs** come from the artist's name and the work's title. If two works by
   one artist share a title, the later one (by id) gets `-2`. Renaming an artist

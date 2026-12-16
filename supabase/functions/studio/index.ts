@@ -12,9 +12,15 @@
 // bank / update_bank — the artist's payout account, answered masked;
 // saving it also creates the artist's Paystack subaccount (split
 // payments), where this env has a key — and banks, Paystack's list.
+// terms answers the latest version of the artist terms the artist
+// accepted; accept_terms records accepting the current one. Until they
+// have, every change answers 403 { error: "terms" }.
 
 import { admin, clientIp, cors, hashIp, json, text } from "../_shared/common.ts";
-import { ARTIST_COLS, BUCKET, MAX_DELIVERY, MIN_PRICE, nextReview, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
+import {
+  acceptedTerms, ARTIST_COLS, ARTIST_TERMS_VERSION, BUCKET, MAX_DELIVERY, MIN_PRICE, nextReview, ownWork,
+  resolveArtist, WORK_COLS,
+} from "../_shared/artist.ts";
 import { notifyGallery } from "../_shared/notify.ts";
 import { deactivateSubaccount, ensureSubaccount, listBanks } from "../_shared/paystack.ts";
 
@@ -68,6 +74,10 @@ function workFields(v: Record<string, unknown>) {
 }
 
 const ACCOUNT_TYPES = ["cheque", "savings", "business"];
+
+// The actions that change something: refused until the artist has
+// accepted the current artist terms.
+const CHANGES = ["update_artist", "create_work", "update_work", "delete_work", "update_bank"];
 
 // Bank details as sent; the account number keeps only its digits.
 function bankFields(v: Record<string, unknown>) {
@@ -143,12 +153,30 @@ Deno.serve(async (req) => {
   const db = admin();
   const who = await resolveArtist(req, db, body.env, body.artist_id);
   if (who instanceof Response) return who;
-  const { me, env, signedIn } = who;
+  const { me, env, signedIn, userId } = who;
   const now = new Date().toISOString();
+
+  if (CHANGES.includes(String(body.action)) && await acceptedTerms(db, me) !== ARTIST_TERMS_VERSION) {
+    return json(req, 403, { error: "terms" });
+  }
 
   switch (body.action) {
     case "me":
       return json(req, 200, { artist: me });
+
+    case "terms":
+      return json(req, 200, { version: await acceptedTerms(db, me), current: ARTIST_TERMS_VERSION });
+
+    case "accept_terms": {
+      // a page from before the terms changed is asked to reload, not counted
+      if (body.version !== ARTIST_TERMS_VERSION) return json(req, 409, { error: "terms_version" });
+      const { error } = await db.from("artist_terms_acceptances").upsert({
+        env, artist_id: me.id, version: ARTIST_TERMS_VERSION, accepted_at: now,
+        user_id: userId, ip_hash: await hashIp(clientIp(req)),
+      }, { onConflict: "artist_id,version", ignoreDuplicates: true });
+      if (error) return json(req, 500, { error: "store" });
+      return json(req, 200, { version: ARTIST_TERMS_VERSION });
+    }
 
     case "update_artist": {
       const row = artistFields((body.artist ?? {}) as Record<string, unknown>);

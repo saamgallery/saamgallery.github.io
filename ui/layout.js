@@ -320,7 +320,8 @@ function priceLabel(work) {
 /* ---- Addresses ----
    Every view has a path under the site's base (the <base href> the
    build writes): ""  home · "<artist>"  an artist · "<artist>/<work>"
-   an artist with that work open · "studio" · "pricing" · "apply" · "terms". Slugs come from names
+   an artist with that work open · "studio" · "pricing" · "apply" · "terms" ·
+   "artist-terms". Slugs come from names
    ("Afternoon, Held" → afternoon-held); a clash takes -2, -3 in id
    order. GitHub Pages has no routing, so the build also publishes the
    page as 404.html: any deep path loads it, and applyRoute() reads the
@@ -350,7 +351,7 @@ function slugsFor(rows, label, taken) {
     return out;
 }
 
-function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply", "terms", "admin"]); }
+function artistSlugs() { return slugsFor(loadLocal("artists"), function (a) { return a.name; }, ["studio", "pricing", "apply", "terms", "artist-terms", "admin"]); }
 function workSlugs(artistId) { return slugsFor(worksOf(artistId), function (w) { return w.title; }); }
 
 function artistPath(id) { return artistSlugs()[id] || ""; }
@@ -375,6 +376,7 @@ function titleFor() {
                    : pricing.visible ? "Pricing — SAAM"
                    : apply.visible ? "Apply — SAAM"
                    : terms.visible ? "Terms and conditions — SAAM"
+                   : artistTerms.visible ? "Artist terms — SAAM"
                    : SITE_TITLE;
 }
 
@@ -392,6 +394,7 @@ function applyRoute() {
         if (parts[0] === "pricing") return showPricing();
         if (parts[0] === "apply") return showApply();
         if (parts[0] === "terms") return showTerms();
+        if (parts[0] === "artist-terms") return showArtistTerms();
         if (parts[0] === "admin") return showAdmin();
         var slugs = artistSlugs();
         var id = Object.keys(slugs).filter(function (k) { return slugs[k] === parts[0]; })[0];
@@ -422,10 +425,11 @@ function follow(event, view) {
 }
 
 /* ---- Views ----
-   Six mounts share the page: `gallery` renders the artist index,
+   The mounts share the page: `gallery` renders the artist index,
    `artist` the detail view, `studio` the artist's own workspace,
    `pricing` the packages for artists, `apply` the application form,
-   `terms` the terms and conditions. Each
+   `terms` the terms and conditions, `artistTerms` the artist
+   agreement. Each
    renders nothing when it is not the current view, so switching is a
    few assignments. show*() switch the view; the go*() / open*() the
    page calls also move the address bar and the scroll. */
@@ -439,6 +443,7 @@ function hideViews() {
     pricing.visible = false;
     apply.visible = false;
     terms.visible = false;
+    artistTerms.visible = false;
     admin.visible = false;
 }
 
@@ -515,6 +520,25 @@ function openTerms() {
     window.scrollTo({ top: 0 });
 }
 
+function showArtistTerms() {
+    hideViews();
+    lightbox.work = null;
+    artistTerms.visible = true;
+}
+
+function openArtistTerms() {
+    showArtistTerms();
+    go("artist-terms");
+    window.scrollTo({ top: 0 });
+}
+
+/* The footer's "Artist terms" link shows while an artist is signed in
+   (or, on staging and dev, working in a studio). */
+function syncArtistFooter() {
+    var link = document.getElementById("footer-artist-terms");
+    if (link) link.hidden = !artistSignedIn();
+}
+
 /* plan: "free" or "unlimited", preselected on the form. */
 function openApply(plan) {
     if (plan) apply.plan = plan;
@@ -547,6 +571,7 @@ function honeypot() {
 /* {{pricing-js}} */
 /* {{apply-js}} */
 /* {{terms-js}} */
+/* {{artist-terms-js}} */
 /* {{admin-js}} */
 
 /* ---- Start ---- */
@@ -563,6 +588,7 @@ function start() {
     document.getElementById("footer-mark").innerHTML = brandMark(30);
     //online-start
     authLinkFromHash();                 // an invite or password link?
+    syncArtistFooter();
     trackVisit();
     showSite();                         // the cached catalogue, at once
     loadCatalogue().then(showSite);     // then the database's
