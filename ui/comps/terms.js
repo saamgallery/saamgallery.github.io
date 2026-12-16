@@ -17,7 +17,9 @@ var TERMS = [
         "Artists who exhibit at SAAM also accept the artist terms, which set out the listing rules, the " +
         "nudity review, our commission and payouts, the deadlines for delivering a sold work, and how " +
         "cancelled and refunded sales are settled. Every artist accepts them when they first choose their " +
-        "studio password, and can read them at saam.gallery/artist-terms.",
+        "studio password, and can read them at saam.gallery/artist-terms. Where the artist terms and these " +
+        "terms differ on a matter between an artist and SAAM, the artist terms apply; they never reduce a " +
+        "buyer’s rights under these terms.",
         "Artists exhibit on one of two packages: Free, with up to 64 works on the wall, or Unlimited, at " +
         "R200 a month. Every application is reviewed and SAAM may decline one without giving a reason."
     ]],

@@ -20,7 +20,9 @@ var ARTIST_TERMS = [
         "what happens when a sale is cancelled or refunded.",
         "You accept it when you first choose your studio password, and again whenever we change it: the " +
         "studio asks you to accept the new version before you can make changes. The general terms and " +
-        "conditions of saam.gallery, including how we handle personal information, also apply to you.",
+        "conditions of saam.gallery, including how we handle personal information, also apply to you. If " +
+        "this agreement and the general terms say different things about anything between you and SAAM, " +
+        "this agreement applies. Nothing in it reduces a buyer’s rights under the general terms or the law.",
         "In this agreement a “working day” is Monday to Friday, other than a South African public " +
         "holiday, and “the sale” is the moment the buyer’s payment clears through Paystack and the sale " +
         "email is sent to you. Questions go to hello@saam.gallery."
