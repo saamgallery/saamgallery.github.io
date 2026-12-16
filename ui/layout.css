@@ -614,6 +614,7 @@ input, textarea, button { font-family: inherit; }
 .terms__body { max-width: 68ch; font-size: 15.5px; line-height: 1.75; color: var(--ink-70); }
 .terms__body p { margin: 0 0 14px; }
 .terms__body p:last-child { margin-bottom: 0; }
+.terms__body a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- Narrow screens ---- */
 

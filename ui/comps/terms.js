@@ -115,6 +115,20 @@ var TERMS = [
     ]]
 ];
 
+/* Addresses on the site that the terms mention: written out in the text,
+   each becomes a link that opens its page in place. */
+var TERMS_LINKS = { "saam.gallery/artist-terms": ["artist-terms", "openArtistTerms"] };
+
+function termsParagraph(text) {
+    var html = esc(text);
+    Object.keys(TERMS_LINKS).forEach(function (address) {
+        var to = TERMS_LINKS[address];
+        html = html.split(esc(address)).join(
+            '<a href="' + to[0] + '" onclick="return follow(event, ' + to[1] + ')">' + esc(address) + '</a>');
+    });
+    return '<p>' + html + '</p>';
+}
+
 /* The numbered sections of a terms page: [[heading, [paragraph, …]], …]. */
 function termsSections(sections) {
     return '<section class="terms">' +
@@ -123,7 +137,7 @@ function termsSections(sections) {
                               '<h2 class="terms__head"><span class="terms__num">' + (i + 1) + '</span>' +
                                   esc(section[0]) + '</h2>' +
                               '<div class="terms__body">' +
-                                  section[1].map(function (p) { return '<p>' + esc(p) + '</p>'; }).join("") +
+                                  section[1].map(termsParagraph).join("") +
                               '</div>' +
                           '</div>';
                }).join("") +
