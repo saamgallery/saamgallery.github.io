@@ -25,6 +25,11 @@ function rand(n: number): string {
   return "R " + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
 
+// What to do when the deadline can't be met (the artist terms, "Delays,
+// illness and missed deadlines").
+const DELAY = "If you can't meet that deadline, for illness or any other reason, email hello@saam.gallery " +
+  "before it passes, with the date you can manage. See the artist terms at saam.gallery/artist-terms.";
+
 export async function emailSale(db: SupabaseClient, reference: string): Promise<void> {
   const { data: order } = await db.from("orders")
     .update({ artists_notified_at: new Date().toISOString() })
@@ -58,12 +63,16 @@ export async function emailSale(db: SupabaseClient, reference: string): Promise<
         `  ${order.address}`,
         `  ${order.city}, ${order.country}`,
         "",
-        "Pack and send the work, insured for its full price, within 7 working days, and email the buyer the tracking details.",
+        "Pack and send the work, insured for its full price, within 7 working days, and within a working day of " +
+          "sending it email the buyer the courier and tracking number, copying hello@saam.gallery.",
+        DELAY,
       ]
       : [
         `Delivery: self pickup in ${d.city || "your city"} (${fee}).`,
         "",
-        "Email the buyer within 2 working days to arrange a time and place to collect.",
+        "Email the buyer within 2 working days to arrange a time and place to collect, within 7 working days " +
+          "of the sale.",
+        DELAY,
       ];
 
     const body = [

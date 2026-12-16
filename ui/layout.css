@@ -450,6 +450,10 @@ input, textarea, button { font-family: inherit; }
 .studio__field .eyebrow { margin-bottom: 6px; font-size: 11px; }
 .studio__check { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-70); }
 .studio__check input { accent-color: var(--ink); }
+.studio__terms-check { align-items: flex-start; line-height: 1.5; }
+.studio__terms-check input { margin-top: 4px; flex: none; }
+.studio__signin .back + .eyebrow { margin-top: 28px; }
+.studio__terms-check a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .studio__actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 14px; }
 .studio__list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .studio__list-head .eyebrow { margin: 0; }

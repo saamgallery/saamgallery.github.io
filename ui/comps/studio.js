@@ -139,7 +139,7 @@ function studioImageField(work) {
            '</div>';
 }
 
-/* The terms' listing rules, mirrored in the `studio` function: the
+/* The artist terms' listing rules, mirrored in the `studio` function: the
    lowest price a work may be listed at, and the nudity review fee. */
 var MIN_PRICE = 200;
 var REVIEW_FEE = 50;
@@ -176,7 +176,7 @@ function studioWorkForm(work) {
                    '</label>' +
                    '<span class="studio__hint">An independent panel reviews the work before it is shown, ' +
                    'for R' + REVIEW_FEE + ' per work. A new photograph is reviewed again. Not marking nudity ' +
-                   'may lead to penalties or removal; see the <a href="terms" target="_blank">terms</a>.</span>' +
+                   'may lead to penalties or removal; see the <a href="artist-terms" target="_blank">artist terms</a>.</span>' +
                '</div>' +
                studioImageField(work) +
                // while a work form is open, its errors show here, by the button
@@ -399,10 +399,50 @@ function studioSetPassword(state) {
                    : "Choose a new password for your studio.") + '</p>' +
                '<form class="form studio__signin-form" onsubmit="setPassword(event)">' +
                    studioPasswordFields() +
+                   (invite ? studioTermsCheck() : '') +
                    (state.error ? '<p class="studio__error">' + esc(state.error) + '</p>' : '') +
                    '<div class="studio__actions">' +
                        '<button class="btn btn--solid" type="submit"' + (state.busy ? " disabled" : "") + '>' +
                            (state.busy ? "Saving&hellip;" : "Save password") + '</button>' +
+                   '</div>' +
+               '</form>' +
+           '</section>';
+}
+
+/* "I accept the artist terms", with a link that opens them in a new tab
+   (so the form, and what's typed in it, stays put). */
+function studioTermsCheck() {
+    return '<div class="studio__field">' +
+               '<label class="studio__check studio__terms-check">' +
+                   '<input type="checkbox" name="accept_terms" required> ' +
+                   '<span>I have read and accept the <a href="artist-terms" target="_blank" rel="noopener">artist terms</a>, ' +
+                   'including the delivery deadlines and refunds.</span>' +
+               '</label>' +
+           '</div>';
+}
+
+/* Before the studio opens: accept the artist terms. Shown when the artist
+   has never accepted them (they were invited before the terms existed, or
+   came in through "Forgot password?"), or when the terms have changed. */
+function studioTermsGate(a, state) {
+    var changed = state.termsAccepted && state.termsAccepted.previous;
+    return '<section class="artist__head studio__signin">' +
+               '<span class="back" onclick="leaveStudio()">' +
+                   (STAGING ? backArrow() + "Switch artist" : "Sign out") + '</span>' +
+               '<p class="eyebrow studio__eyebrow">Studio &middot; ' + esc(a.name) + '</p>' +
+               '<h1 class="artist__name studio__title">' + (changed ? "The artist terms have changed" : "Artist terms") + '</h1>' +
+               '<p class="artist__medium">' + (changed
+                   ? "Please read the new version of the artist terms and accept it to keep using your studio."
+                   : "Before you use your studio, please read the artist terms and accept them. They set out how " +
+                     "you list and sell your work, when a sold work must be delivered, and how refunds work.") + '</p>' +
+               '<form class="form studio__signin-form" onsubmit="acceptTerms(event)">' +
+                   '<p class="studio__hint"><a class="underlined" href="artist-terms" target="_blank" rel="noopener">' +
+                       'Read the artist terms</a> (updated ' + esc(ARTIST_TERMS_UPDATED) + ')</p>' +
+                   studioTermsCheck() +
+                   (state.termsError ? '<p class="studio__error">' + esc(state.termsError) + '</p>' : '') +
+                   '<div class="studio__actions">' +
+                       '<button class="btn btn--solid" type="submit"' + (state.termsBusy ? " disabled" : "") + '>' +
+                           (state.termsBusy ? "Saving&hellip;" : "Accept and continue") + '</button>' +
                    '</div>' +
                '</form>' +
            '</section>';
@@ -450,6 +490,9 @@ function studioTemplate(state) {
 
     var a = loadLocal("artists").filter(function (row) { return row.id === state.artistId; })[0];
     if (!a) return "";
+    if (state.termsAccepted && state.termsAccepted.ok === false) {
+        return '<div class="fade" data-key="terms-' + a.id + '">' + studioTermsGate(a, state) + '</div>';
+    }
     var works = worksOf(a.id, true);
 
     return '<div class="fade studio" data-key="studio-' + a.id + '">' +
@@ -495,6 +538,7 @@ var studio = mount(
     { visible: false, artistId: null, editing: null, draft: null, deleting: null, saved: false, error: "", busy: false, deliveryError: "",
       bank: null, bankEditing: false, bankSaved: false, bankError: "", bankBusy: false, banks: null,
       notice: "", forgot: false, passwordMode: null,
+      termsAccepted: null, termsBusy: false, termsError: "",
       passwordEditing: false, passwordSaved: false, passwordError: "", passwordBusy: false },
     studioTemplate
 );
@@ -514,6 +558,7 @@ function storeAuth(auth) {
         if (auth) localStorage.setItem("studio_auth", JSON.stringify(auth));
         else localStorage.removeItem("studio_auth");
     } catch (e) { /* blocked → signed in for this page only */ }
+    syncArtistFooter();
 }
 
 function authRequest(grant, body) {
@@ -593,6 +638,14 @@ function updatePassword(password) {
     });
 }
 
+/* Record the acceptance from the invite form, as the login just made —
+   on staging too, where studioCall would otherwise name a picked artist. */
+function recordTermsWithLogin() {
+    return accessToken().then(function (token) {
+        return callFunction("studio", { action: "accept_terms", env: DB_ENV, version: ARTIST_TERMS_VERSION }, token);
+    });
+}
+
 /* The email the stored session belongs to, from its access token. */
 function sessionEmail() {
     var auth = loadAuth();
@@ -649,6 +702,10 @@ function studioFailed(err) {
         storeAuth(null); //online
         leaveStudio();
         studio.error = "Your session has ended. Please sign in again.";
+        return;
+    }
+    if (status === 403 && err.body && err.body.error === "terms") {
+        studio.termsAccepted = { ok: false, previous: studio.termsAccepted && studio.termsAccepted.previous };
         return;
     }
     studio.error = status === 403 ? "This login is not linked to an artist yet. Ask the gallery to link it."
@@ -723,7 +780,15 @@ function setPassword(event) {
     studio.error = "";
     studio.busy = true;
     var invite = studio.passwordMode === "invite";
+    if (invite && !event.target.elements.accept_terms.checked) {
+        studio.busy = false;
+        studio.error = "Please accept the artist terms to continue.";
+        return;
+    }
     updatePassword(event.target.elements.password.value).then(function () {
+        // the invite's acceptance; if it doesn't save, the studio asks again
+        return invite ? recordTermsWithLogin().catch(function () {}) : null;
+    }).then(function () {
         studio.busy = false;
         studio.passwordMode = null;
         studio.notice = invite ? "Your password is saved. Welcome to your studio." : "Your password is saved.";
@@ -802,7 +867,70 @@ function enterStudio(id) {
     studio.error = "";
     resetBank();
     loadBank();
+    loadTerms();
+    syncArtistFooter();
     window.scrollTo({ top: 0 });
+}
+
+/* ---- Artist terms ----
+   termsAccepted: null while unknown, else { ok, previous } — ok: the
+   artist has accepted ARTIST_TERMS_VERSION; previous: they accepted an
+   older version (so the gate says the terms have changed). */
+
+function loadTerms() {
+    studio.termsAccepted = null;
+    studio.termsError = "";
+    studio.termsBusy = false;
+    //online-start
+    studioCall("terms", {}).then(function (data) {
+        studio.termsAccepted = { ok: data.version === ARTIST_TERMS_VERSION, previous: !!data.version };
+    }).catch(function () { /* the server refuses changes until accepted, and says so */ });
+    return;
+    //online-end
+    var id = studio.artistId;
+    var mine = loadLocal("terms_acceptances").filter(function (r) { return r.artist_id === id; });
+    var current = mine.some(function (r) { return r.version === ARTIST_TERMS_VERSION; });
+    studio.termsAccepted = { ok: current, previous: mine.length > 0 };
+}
+
+function acceptTerms(event) {
+    event.preventDefault();
+    if (!event.target.elements.accept_terms.checked) {
+        studio.termsError = "Please tick the box to accept the artist terms.";
+        return;
+    }
+    studio.termsError = "";
+    studio.termsBusy = true;
+    //online-start
+    studioCall("accept_terms", { version: ARTIST_TERMS_VERSION }).then(termsAccepted).catch(function (err) {
+        studio.termsBusy = false;
+        if (err && err.status === 401) return studioFailed(err);
+        studio.termsError = err && err.status === 409
+            ? "The artist terms have just been updated. Reload the page to read the new version."
+            : "That did not save. Check your connection and try again.";
+    });
+    return;
+    //online-end
+    var rows = loadLocal("terms_acceptances");
+    saveLocal("terms_acceptances", rows.concat([{
+        id: nextLocalId("terms_acceptances"), artist_id: studio.artistId,
+        version: ARTIST_TERMS_VERSION, accepted_at: new Date().toISOString()
+    }]));
+    termsAccepted();
+}
+
+function termsAccepted() {
+    studio.termsBusy = false;
+    studio.termsAccepted = { ok: true, previous: true };
+    studio.notice = "Thank you. You have accepted the artist terms.";
+    window.scrollTo({ top: 0 });
+}
+
+/* Signed in or, on staging and dev, working in a studio. */
+function artistSignedIn() {
+    if (studio.artistId) return true;
+    return !STAGING && !!loadAuth(); //online
+    return false;
 }
 
 function resetBank() {
@@ -903,7 +1031,11 @@ function leaveStudio() {
     studio.passwordEditing = false;
     studio.passwordSaved = false;
     studio.passwordError = "";
+    studio.termsAccepted = null;
+    studio.termsError = "";
+    studio.termsBusy = false;
     resetBank();
+    syncArtistFooter();
 }
 
 /* Trimmed text values from a submitted form, by input name. */

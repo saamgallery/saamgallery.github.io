@@ -21,7 +21,7 @@ strips every call to it.
 | `order` | prices the held works from the catalogue, stores the order `pending`, and starts a Paystack transaction (answers its `authorization_url`) | 5/hour per IP and per session |
 | `payment` | the buyer is back from Paystack: verifies the reference with Paystack, settles the order if paid, answers `paid` / `oversold` / `mismatch` / `processing` / `unpaid` | 30 per 10 min per IP |
 | `paystack-webhook` | Paystack's `charge.success` notice: checks the signature (HMAC-SHA512 with the secret key), settles the order | — (signed) |
-| `studio` | the artist's own `artists` row, `works` and payout account (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`, `bank`, `update_bank`, `banks`); saving an account creates the artist's Paystack subaccount | 120/min per user (staging: per IP) |
+| `studio` | the artist's own `artists` row, `works` and payout account (`me`, `update_artist`, `create_work`, `update_work`, `delete_work`, `bank`, `update_bank`, `banks`), and their acceptance of the artist terms (`terms`, `accept_terms`); saving an account creates the artist's Paystack subaccount; changes are refused (403 `terms`) until the current artist terms are accepted | 120/min per user (staging: per IP) |
 | `work-image` | a work's photograph (multipart): decode, refuse 400px wide or less (422), resize to 400px wide, JPEG q82, store in `artworks`; or `remove=1` | shares `studio`'s limit |
 
 `studio` and `work-image` decide who the caller is acting as in
@@ -55,7 +55,8 @@ the artist's own login (401 otherwise).
    gallery invite an artist without an application (`invited`). `015` adds
    delivery options to `artists` (`courier`, `courier_price`, `pickup`,
    `pickup_price`, public) and `delivery` / `delivery_total` to `orders`. `016`
-   adds `orders.artists_notified_at`, for the sale emails.
+   adds `orders.artists_notified_at`, for the sale emails. `017` adds
+   `artist_terms_acceptances` (see [Artist terms](#artist-terms)).
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash
@@ -84,6 +85,32 @@ the artist's own login (401 otherwise).
    redirect URLs, the email templates, and your own admin login.
 6. **Frontend config.** `SUPABASE_URL` and `SUPABASE_KEY` (the publishable key)
    are at the top of the online block in `ui/layout.js`.
+
+## Artist terms
+
+Every artist accepts the artist terms (`ui/comps/artist-terms.js`, at
+`/artist-terms`): delivery deadlines, delays, damage and returns, and who
+repays what when a sale is refunded. They tick a box on the invite's
+"choose a password" form; an artist who never did (invited before the
+terms existed, or in through "Forgot password?") or who accepted an older
+version is shown the terms in the studio and can change nothing until
+they accept. `studio` and `work-image` enforce it: every change answers
+403 `{ error: "terms" }` without an acceptance of the current version.
+
+Each acceptance is a row in `artist_terms_acceptances` (artist, version,
+time, login, hashed IP), the record of what each artist agreed to.
+
+**Changing the terms.** Edit the text, then set `ARTIST_TERMS_VERSION`
+(and `ARTIST_TERMS_UPDATED`) in `artist-terms.js` and `ARTIST_TERMS_VERSION`
+in `_shared/artist.ts` to the same new date, and deploy `studio` and
+`work-image` with the site. Every artist is then asked to accept again.
+The terms promise 30 days' notice by email of a material change.
+
+```sql
+SELECT a.name, t.version, t.accepted_at
+  FROM artists a LEFT JOIN artist_terms_acceptances t ON t.artist_id = a.id
+ WHERE a.env = 1 ORDER BY a.name, t.accepted_at DESC;
+```
 
 ## Email: Google Workspace
 

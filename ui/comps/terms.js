@@ -1,9 +1,10 @@
-/* ---- terms — the terms and conditions, for artists and buyers ----
-   Static copy. The listing rules here (the R200 minimum, the nudity
-   review and its fee) are also enforced in the studio and the `studio`
-   function: keep MIN_PRICE and REVIEW_FEE in step with this text. */
+/* ---- terms — the terms and conditions of the site ----
+   Static copy, for everyone: buyers above all. What artists agree to
+   (listing rules, payouts, delivery deadlines, refunds) is the artist
+   agreement in artist-terms.js; the delivery deadlines and refunds are
+   stated here too, from the buyer's side: keep the two in step. */
 
-var TERMS_UPDATED = "11 December 2026";
+var TERMS_UPDATED = "16 December 2026";
 
 var TERMS = [
     ["About these terms", [
@@ -12,48 +13,13 @@ var TERMS = [
         "buyers who acquire it. By applying to exhibit, uploading a work or buying one, you accept them.",
         "Questions about these terms go to hello@saam.gallery."
     ]],
-    ["Exhibiting at SAAM", [
-        "Artists exhibit on one of two packages. Free: no monthly fee, up to 64 works on the wall. " +
-        "Unlimited: R200 a month, with no limit on the number of works.",
-        "Every application is reviewed and SAAM may decline one without giving a reason. Your account is " +
-        "personal: keep your login to yourself, and you are responsible for what is done with it.",
-        "You must be at least 18, and entitled to sell every work you list."
-    ]],
-    ["Listing rules", [
-        "Every work must be listed at R200 or more, and so must each print of a work.",
-        "Photographs and images of works must be of high quality: sharp, well lit, true to the work\u2019s " +
-        "colours and showing the whole work. To discourage copying, every image is resized to 400 pixels " +
-        "wide when it is uploaded, so the image you provide must be more than 400 pixels wide and of high " +
-        "quality. SAAM may remove a work whose images are not.",
-        "The title, medium, size and year must describe the work accurately.",
-        "Works may not be sexual, violent or illegal, and may not promote hatred, harassment or harm. " +
-        "SAAM decides whether a work meets these rules."
-    ]],
-    ["Nudity", [
-        "A work that contains nudity must be marked by ticking “Contains nudity” when it is uploaded. " +
-        "It is then sent to an independent panel for approval, and is only shown on the site once the panel " +
-        "has approved it. A new photograph of the work is reviewed again.",
-        "The review costs R50 per work submitted, charged whether or not the work is approved.",
-        "Uploading a work that contains nudity without marking it for approval may result in financial " +
-        "penalties or removal from SAAM Gallery."
-    ]],
-    ["Payouts and fees", [
-        "SAAM takes a 10% commission on the price of every work and print sold, on both packages. Payments " +
-        "are processed by Paystack. Paystack’s processing fee is shared between the artist and SAAM in " +
-        "proportion to what each receives, so the artist’s share is 90% of the price less 90% of the fee.",
-        "The artist’s share is split from the payment when the buyer pays, and Paystack settles it " +
-        "directly into the bank account the artist gives in the studio, on Paystack’s settlement schedule " +
-        "(usually the next working day). The artist must keep those details correct; SAAM is told whenever " +
-        "they change. An artist’s works can be bought only once their payout account is connected to " +
-        "Paystack.",
-        "Because artists are paid before the work is delivered, an artist whose sale is cancelled or " +
-        "refunded (a return within the cancellation period, a work not sent on time, or one that arrives " +
-        "damaged) must repay their share within 7 days of being asked. SAAM may also deduct it from the " +
-        "artist’s later sales. Artists are responsible for their own income tax and, where it applies, VAT.",
-        "The Unlimited package is billed monthly in advance and can be cancelled at any time; it then ends " +
-        "at the close of the month already paid for, with no refund for that month. An artist who moves to " +
-        "Free with more than 64 works chooses which 64 remain on the wall; the rest are taken down until " +
-        "there is room. SAAM may change its fees with 30 days’ notice by email."
+    ["For artists", [
+        "Artists who exhibit at SAAM also accept the artist terms, which set out the listing rules, the " +
+        "nudity review, our commission and payouts, the deadlines for delivering a sold work, and how " +
+        "cancelled and refunded sales are settled. Every artist accepts them when they first choose their " +
+        "studio password, and can read them at saam.gallery/artist-terms.",
+        "Artists exhibit on one of two packages: Free, with up to 64 works on the wall, or Unlimited, at " +
+        "R200 a month. Every application is reviewed and SAAM may decline one without giving a reason."
     ]],
     ["Ownership and copyright", [
         "Artists keep the copyright in their work. By listing a work you confirm that you own it, that you " +
@@ -72,13 +38,22 @@ var TERMS = [
         "Africa are the buyer’s. A sale is complete once payment has cleared through Paystack.",
         "For courier delivery, the artist packs and sends the work, insured for its full price, within 7 " +
         "working days of the sale, and gives the buyer the tracking details. For collection, the artist " +
-        "contacts the buyer within 2 working days to arrange a time and place. The work is at the " +
-        "artist’s risk until it is delivered or collected.",
+        "contacts the buyer within 2 working days to arrange a time and place within 7 working days of the " +
+        "sale. The work is at the artist’s risk until it is delivered or collected.",
+        "If an artist cannot send or hand over a work in time, for illness or any other reason, we will " +
+        "tell you and you may choose to wait or to cancel for a full refund, including delivery. If a " +
+        "deadline passes without word from the artist, we may cancel the sale and refund you in full. A " +
+        "work not collected within 30 days of the sale, after we have tried to reach you, may be cancelled " +
+        "and refunded.",
         "A work that arrives damaged must be reported to hello@saam.gallery within 48 hours of delivery, with " +
-        "photographs of the work and its packaging.",
+        "photographs of the work and its packaging. You may then choose a full refund or, where the artist " +
+        "agrees, a repair or replacement print. A work that has not arrived within 10 working days of being " +
+        "sent, and that the courier cannot find, is refunded in full.",
         "As the Electronic Communications and Transactions Act provides, a buyer may cancel a purchase " +
         "within 7 days of receiving the work, without reason. The work must be returned in the condition it " +
-        "arrived in, at the buyer’s cost, and the price is refunded once it is back with the artist. " +
+        "arrived in, at the buyer’s cost, and the price, including delivery, is refunded once it is back " +
+        "with the artist. A work that is materially different from its listing may be returned for a full " +
+        "refund, at the artist’s cost. " +
         "Nothing in these terms limits a buyer’s rights under the Consumer Protection Act."
     ]],
     ["Removal and suspension", [
@@ -133,6 +108,21 @@ var TERMS = [
     ]]
 ];
 
+/* The numbered sections of a terms page: [[heading, [paragraph, …]], …]. */
+function termsSections(sections) {
+    return '<section class="terms">' +
+               sections.map(function (section, i) {
+                   return '<div class="terms__section">' +
+                              '<h2 class="terms__head"><span class="terms__num">' + (i + 1) + '</span>' +
+                                  esc(section[0]) + '</h2>' +
+                              '<div class="terms__body">' +
+                                  section[1].map(function (p) { return '<p>' + esc(p) + '</p>'; }).join("") +
+                              '</div>' +
+                          '</div>';
+               }).join("") +
+           '</section>';
+}
+
 function termsTemplate(state) {
     if (!state.visible) return "";
     return '<div class="fade">' +
@@ -141,17 +131,7 @@ function termsTemplate(state) {
                    '<h1 class="hero__title">Terms and conditions</h1>' +
                    '<p class="hero__lede">Last updated ' + esc(TERMS_UPDATED) + '.</p>' +
                '</section>' +
-               '<section class="terms">' +
-                   TERMS.map(function (section, i) {
-                       return '<div class="terms__section">' +
-                                  '<h2 class="terms__head"><span class="terms__num">' + (i + 1) + '</span>' +
-                                      esc(section[0]) + '</h2>' +
-                                  '<div class="terms__body">' +
-                                      section[1].map(function (p) { return '<p>' + esc(p) + '</p>'; }).join("") +
-                                  '</div>' +
-                              '</div>';
-                   }).join("") +
-               '</section>' +
+               termsSections(TERMS) +
            '</div>';
 }
 

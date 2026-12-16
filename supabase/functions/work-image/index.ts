@@ -11,7 +11,7 @@
 
 import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import { admin, cors, json } from "../_shared/common.ts";
-import { BUCKET, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
+import { acceptedTerms, ARTIST_TERMS_VERSION, BUCKET, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
 
 const WIDTH = 400;              // px: every stored image is this wide (see the terms)
 const QUALITY = 90;             // JPEG: high, for fine pen and pencil lines
@@ -92,6 +92,7 @@ Deno.serve(async (req) => {
   const who = await resolveArtist(req, db, int(form.get("env")), int(form.get("artist_id")));
   if (who instanceof Response) return who;
   const { me, env } = who;
+  if (await acceptedTerms(db, me) !== ARTIST_TERMS_VERSION) return json(req, 403, { error: "terms" });
 
   const work = await ownWork(db, me, int(form.get("work_id")));
   if (!work) return json(req, 404, { error: "work" });

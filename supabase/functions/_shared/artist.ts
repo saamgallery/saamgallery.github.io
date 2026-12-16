@@ -29,6 +29,18 @@ export function nextReview(nudity: boolean, current: string | null): string {
   return current === "rejected" ? "rejected" : "none";
 }
 
+// The version of the artist terms an artist must have accepted before
+// the studio changes anything for them: ARTIST_TERMS_VERSION in
+// ui/comps/artist-terms.js. Change both together.
+export const ARTIST_TERMS_VERSION = "2026-12-16";
+
+// The latest version of the artist terms this artist accepted, or null.
+export async function acceptedTerms(db: SupabaseClient, me: Artist): Promise<string | null> {
+  const { data } = await db.from("artist_terms_acceptances").select("version")
+    .eq("artist_id", me.id).order("accepted_at", { ascending: false }).limit(1).maybeSingle();
+  return data?.version ?? null;
+}
+
 // The most a delivery option (courier or self pickup) may cost, in rands.
 export const MAX_DELIVERY = 20_000;
 
@@ -37,7 +49,7 @@ export type Artist = { id: number; [key: string]: unknown };
 // Resolves to the artist and env, or to the error Response to send.
 export async function resolveArtist(
   req: Request, db: SupabaseClient, claimedEnv: unknown, artistId: unknown,
-): Promise<{ me: Artist; env: number; signedIn: boolean } | Response> {
+): Promise<{ me: Artist; env: number; signedIn: boolean; userId: string | null } | Response> {
   const env = resolveEnv(req, claimedEnv);
 
   // A publishable key is not a login: only a user's access token counts.
@@ -54,7 +66,7 @@ export async function resolveArtist(
     ? await db.from("artists").select(ARTIST_COLS).eq("user_id", user.id).eq("env", env).maybeSingle()
     : await db.from("artists").select(ARTIST_COLS).eq("id", artistId).eq("env", 0).maybeSingle();
   if (!me) return json(req, 403, { error: "no_artist" });
-  return { me, env, signedIn: !!user };
+  return { me, env, signedIn: !!user, userId: user?.id ?? null };
 }
 
 // A work, only if it belongs to this artist.

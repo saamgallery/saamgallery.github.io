@@ -10,4 +10,5 @@
 {{pricing-js}}:ui/comps/pricing.js
 {{apply-js}}:ui/comps/apply.js
 {{terms-js}}:ui/comps/terms.js
+{{artist-terms-js}}:ui/comps/artist-terms.js
 {{admin-js}}:ui/comps/admin.js
