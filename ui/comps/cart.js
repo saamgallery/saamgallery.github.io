@@ -1,8 +1,10 @@
 /* ---- cart — the held collection, checkout and confirmation ----
    Online, Pay stores the order and goes to Paystack to pay for
    the works; Paystack sends the buyer back with ?reference=…, and
-   resumePayment() asks the `payment` function how it went. The artist
-   packs and ships each work; nothing is invoiced afterwards. Until the env takes card payment
+   resumePayment() asks the `payment` function how it went. Each artist
+   on the order is delivered as the buyer chooses from what that artist
+   offers (courier, self pickup or both, each with its own price, charged
+   once per artist); nothing is invoiced afterwards. Until the env takes card payment
    (no Paystack key: production before the live account is approved),
    checkout only says purchases open soon. Offline, the order is only
    acknowledged in the browser. */
@@ -68,6 +70,59 @@ function cartLine(row) {
            '</div>';
 }
 
+/* The artists on the order, in the order their works were added. */
+function cartArtists() {
+    var seen = {};
+    return cart.items.map(function (row) {
+        var work = workById(row.work_id);
+        return work && artistOf(work);
+    }).filter(function (a) {
+        if (!a || seen[a.id]) return false;
+        seen[a.id] = true;
+        return true;
+    });
+}
+
+/* The buyer's delivery for one artist: their choice, if the artist still
+   offers it, else the artist's first option. */
+function deliveryFor(a) {
+    var options = deliveryOptions(a);
+    var chosen = cart.delivery[a.id];
+    return options.filter(function (o) { return o.method === chosen; })[0] || options[0];
+}
+
+function deliveryTotal() {
+    return cartArtists().reduce(function (sum, a) { return sum + deliveryFor(a).price; }, 0);
+}
+
+/* Only an order with a courier on it needs a shipping address. */
+function cartShipped() {
+    return cartArtists().some(function (a) { return deliveryFor(a).method === "courier"; });
+}
+
+/* One artist's delivery: a choice when they offer both, else what they offer. */
+function cartDelivery(a) {
+    var options = deliveryOptions(a), current = deliveryFor(a);
+    var choices = options.map(function (o) {
+        var label = deliveryLabel(o.method, a) + ' &middot; ' + feeLabel(o.price);
+        if (options.length === 1) return '<p class="cart__sub">' + label + '</p>';
+        return '<label class="cart__choice">' +
+                   '<input type="radio" name="delivery-' + a.id + '" value="' + o.method + '"' +
+                       (o.method === current.method ? ' checked' : '') +
+                       ' onchange="chooseDelivery(' + a.id + ', \'' + o.method + '\')"> ' + label +
+               '</label>';
+    }).join("");
+    return '<div class="cart__delivery">' +
+               '<p class="cart__title">' + esc(a.name) + '</p>' + choices +
+           '</div>';
+}
+
+function chooseDelivery(artistId, method) {
+    var next = Object.assign({}, cart.delivery);
+    next[artistId] = method;
+    cart.delivery = next;
+}
+
 function cartBody(state) {
     if (state.stage === "cart" && state.items.length === 0) {
         return '<p class="cart__empty">Nothing held yet. Add a work from any artist page ' +
@@ -77,8 +132,12 @@ function cartBody(state) {
     if (state.stage === "cart") {
         return '<div>' +
                    state.items.map(cartLine).join("") +
-                   '<div class="cart__total"><span>Subtotal</span><span>' + cartTotal() + '</span></div>' +
-                   '<p class="cart__note">Prices include packing and insured delivery. Each artist ships their own work.</p>' +
+                   '<p class="eyebrow cart__eyebrow">Delivery</p>' +
+                   cartArtists().map(cartDelivery).join("") +
+                   '<div class="cart__total cart__total--sub"><span>Works</span><span>' + rand(worksTotal()) + '</span></div>' +
+                   '<div class="cart__total cart__total--sub"><span>Delivery</span><span>' + feeLabel(deliveryTotal()) + '</span></div>' +
+                   '<div class="cart__total"><span>Total</span><span>' + cartTotal() + '</span></div>' +
+                   '<p class="cart__note">Prices include packing. Each artist sends or hands over their own work.</p>' +
                    '<span class="btn btn--solid btn--block" onclick="toCheckout()">Checkout</span>' +
                '</div>';
     }
@@ -102,15 +161,17 @@ function cartBody(state) {
                    '<p class="cart__sub">' + cartCount() + ' item(s) &middot; ' + cartTotal() + '</p>' +
                    '<input required name="name" placeholder="Full name" autocomplete="name">' +
                    '<input required name="email" type="email" placeholder="Email" autocomplete="email">' +
-                   '<input required name="address" placeholder="Shipping address" autocomplete="street-address">' +
-                   '<div class="form__pair">' +
-                       '<input required name="city" placeholder="City" autocomplete="address-level2">' +
-                       '<input required name="country" placeholder="Country" autocomplete="country-name">' +
-                   '</div>' +
+                   // the address is for the courier; a disabled fieldset is neither shown nor required
+                   '<fieldset class="cart__address"' + (cartShipped() ? '' : ' disabled') + '>' +
+                       '<input required name="address" placeholder="Shipping address" autocomplete="street-address">' +
+                       '<div class="form__pair">' +
+                           '<input required name="city" placeholder="City" autocomplete="address-level2">' +
+                           '<input required name="country" placeholder="Country" autocomplete="country-name">' +
+                       '</div>' +
+                   '</fieldset>' +
                    honeypot() +
                    '<p class="cart__note">' + (ONLINE
-                       ? 'You pay securely through Paystack. The price includes packing and insured ' +
-                         'delivery: each artist ships their work and emails you the tracking details.'
+                       ? 'You pay securely through Paystack. ' + deliveryNote()
                        : 'No payment is taken here. This is the offline demo.') + '</p>' +
                    (state.error ? '<p class="form__error">' + esc(state.error) + '</p>' : '') +
                    '<button class="btn btn--solid btn--block" type="submit"' + (state.busy ? ' disabled' : '') + '>' +
@@ -129,16 +190,31 @@ function cartBody(state) {
            '</div>';
 }
 
+/* What happens after payment, by the deliveries chosen. */
+function deliveryNote() {
+    var artists = cartArtists();
+    var courier = artists.some(function (a) { return deliveryFor(a).method === "courier"; });
+    var cities = [];
+    artists.forEach(function (a) {
+        if (deliveryFor(a).method === "pickup" && a.based && cities.indexOf(a.based) < 0) cities.push(a.based);
+    });
+    var pickup = artists.some(function (a) { return deliveryFor(a).method === "pickup"; });
+    return (courier ? 'Couriered works are sent insured, and the artist emails you the tracking details. ' : '') +
+           (pickup ? 'For a work you collect' + (cities.length ? ' in ' + esc(cities.join(" or ")) : '') +
+                     ', the artist emails you to arrange a time and place. ' : '');
+}
+
 /* The confirmation, by how the order ended (cart.result). */
 var DONE = {
     placed:     '<p class="cart__done">Thank you. Your order is with the gallery.</p>' +
                 '<p class="cart__note">This is the offline demo: nothing was charged or sent.</p>',
     paid:       '<p class="cart__done">Thank you. Your payment has been received.</p>' +
-                '<p class="cart__note">Paystack emails your receipt. The artist packs and ships your ' +
-                'work within 7 working days and emails you the tracking details.</p>',
+                '<p class="cart__note">We have emailed you a confirmation with the delivery details, and ' +
+                'Paystack emails your receipt. The artist emails you about delivery: the tracking details ' +
+                'once a work is sent, or a time to collect it.</p>',
     processing: '<p class="cart__done">Thank you. Your payment is still being processed.</p>' +
                 '<p class="cart__note">Paystack emails your receipt once it clears. The artist then ' +
-                'packs and ships your work and emails you the tracking details.</p>',
+                'emails you about delivery or collection.</p>',
     oversold:   '<p class="cart__done">Your payment was received, but a work sold moments before it.</p>' +
                 '<p class="cart__note">The gallery will refund you for it and be in touch by email.</p>',
     mismatch:   '<p class="cart__done">Your payment was received.</p>' +
@@ -165,15 +241,22 @@ function cartTemplate(state) {
 
 var cart = mount(
     document.getElementById("cart"),
-    { open: false, stage: "cart", items: [], error: "", busy: false, result: "placed", payable: null },
+    { open: false, stage: "cart", items: [], delivery: {}, error: "", busy: false, result: "placed", payable: null },
     cartTemplate
 );
 
-function cartTotal() {
-    return rand(cart.items.reduce(function (sum, row) {
+/* The cart's state, `delivery`: { <artist id>: "courier" | "pickup" },
+   the buyer's choices; an artist with none gets their first option. */
+function worksTotal() {
+    return cart.items.reduce(function (sum, row) {
         var work = workById(row.work_id);
         return sum + (work ? unitPrice(work, rowKind(row)) * rowQty(row) : 0);
-    }, 0));
+    }, 0);
+}
+
+/* What the buyer pays: the works and each artist's delivery. */
+function cartTotal() {
+    return rand(worksTotal() + deliveryTotal());
 }
 
 /* Pieces held: an original counts one, prints count their quantity. */
@@ -273,6 +356,10 @@ function placeOrder(event) {
         items: cart.items.map(function (row) {
             return { work_id: row.work_id, kind: rowKind(row), qty: rowQty(row) };
         }),
+        delivery: cartArtists().reduce(function (out, a) {
+            out[a.id] = deliveryFor(a).method;
+            return out;
+        }, {}),
         name: f.name.value, email: f.email.value, address: f.address.value,
         city: f.city.value, country: f.country.value, website: f.website.value,
         return_url: document.baseURI
@@ -288,6 +375,13 @@ function placeOrder(event) {
         cart.busy = false;
         if (err && err.status === 503) {          // payments not live: back to the notice
             cart.payable = false;
+            return;
+        }
+        if (err && err.status === 400 && err.body && err.body.error === "delivery") {
+            // an artist changed what they offer: refresh, and the collection shows the new options
+            loadCatalogue().then(showSite);
+            cart.error = "An artist has just changed how they deliver. Check the delivery in your " +
+                         "collection and try again.";
             return;
         }
         if (err && err.status === 409 && err.body.error === "no_payout") {

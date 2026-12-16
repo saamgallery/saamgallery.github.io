@@ -4,7 +4,13 @@
 // answer carries Paystack's authorization_url for the browser to go to;
 // Paystack brings the buyer back to return_url?reference=…, where
 // `payment` (and, independently, `paystack-webhook`) settles it.
-// Prices include delivery: each artist packs and ships their own work.
+// Delivery: each artist offers courier, self pickup or both, each at its
+// own price (artists.courier_price / pickup_price, rands, 0 for free),
+// charged once per artist on the order. The buyer's choice comes as
+// `delivery`: { "<artist_id>": "courier" | "pickup" }; an artist left out
+// (a page from before delivery options) gets their first option, courier
+// where offered. A choice the artist doesn't offer: 400 { error: "delivery" }.
+// Only an order with a courier on it needs the shipping address.
 // An env with no Paystack key yet (production, until the live account is
 // approved) takes no orders at all: 503 { error: "not_live" }.
 //
@@ -45,13 +51,38 @@ function orderLines(body: Record<string, unknown>): Line[] | null {
   return lines.length >= 1 && lines.length <= 20 ? lines : null;
 }
 
-// Each artist's share of the order, and the artists who have no Paystack
+type Artist = {
+  id: number; name: string; based: string;
+  courier: boolean; courier_price: number; pickup: boolean; pickup_price: number;
+};
+// `city`, for a pickup only: where the buyer collects — the artist's
+// Based in at order time.
+type Delivery = { artist_id: number; method: "courier" | "pickup"; price: number; city?: string };
+
+// The delivery for each artist on the order, or null when the buyer chose
+// an option the artist doesn't offer.
+function deliveries(artists: Artist[], chosen: unknown): Delivery[] | null {
+  const want = (chosen && typeof chosen === "object" ? chosen : {}) as Record<string, unknown>;
+  const out: Delivery[] = [];
+  for (const a of artists) {
+    const method = want[String(a.id)] ?? (a.courier ? "courier" : "pickup");
+    if (method === "courier" && a.courier) out.push({ artist_id: a.id, method, price: a.courier_price });
+    else if (method === "pickup" && a.pickup) out.push({ artist_id: a.id, method, price: a.pickup_price, city: a.based ?? "" });
+    else return null;
+  }
+  return out;
+}
+
+// Each artist's share of the order — their lines less the commission,
+// plus their delivery fee in full — and the artists who have no Paystack
 // subaccount (none can be made for them).
-// deno-lint-ignore no-explicit-any
-async function artistShares(db: any, env: number, lines: { artist_id: number; cents: number }[]):
-  Promise<{ shares: SplitShare[]; unpaid: number[] }> {
+async function artistShares(
+  // deno-lint-ignore no-explicit-any
+  db: any, env: number, lines: { artist_id: number; cents: number }[], delivery: Delivery[],
+): Promise<{ shares: SplitShare[]; unpaid: number[] }> {
   const owed = new Map<number, number>();
   for (const l of lines) owed.set(l.artist_id, (owed.get(l.artist_id) ?? 0) + l.cents);
+  const fees = new Map(delivery.map((d) => [d.artist_id, d.price * 100]));
 
   const { data: accounts } = await db.from("artist_bank_accounts")
     .select("id, artist_id, bank, bank_code, account_number, account_holder, paystack_subaccount")
@@ -65,7 +96,7 @@ async function artistShares(db: any, env: number, lines: { artist_id: number; ce
     if (!sub.code) continue;
     shares.push({
       subaccount: sub.code, artist_id: acct.artist_id,
-      share: Math.floor(owed.get(acct.artist_id)! * (1 - COMMISSION)),
+      share: Math.floor(owed.get(acct.artist_id)! * (1 - COMMISSION)) + (fees.get(acct.artist_id) ?? 0),
     });
   }
   const paid = new Set(shares.map((s) => s.artist_id));
@@ -92,9 +123,7 @@ Deno.serve(async (req) => {
     city: text(body.city, 200),
     country: text(body.country, 200),
   };
-  if (!f.name || !f.address || !f.city || !f.country || !EMAIL.test(f.email)) {
-    return json(req, 400, { error: "fields" });
-  }
+  if (!f.name || !EMAIL.test(f.email)) return json(req, 400, { error: "fields" });
 
   const lines = orderLines(body);
   if (!lines) return json(req, 400, { error: "works" });
@@ -130,6 +159,18 @@ Deno.serve(async (req) => {
   }).map((l) => l.work_id);
   if (unavailable.length) return json(req, 409, { error: "unavailable", work_ids: [...new Set(unavailable)] });
 
+  const artistIds = [...new Set(works!.map((w) => w.artist_id as number))];
+  const { data: artists, error: artistsError } = await db.from("artists")
+    .select("id, name, based, courier, courier_price, pickup, pickup_price").in("id", artistIds).eq("env", env);
+  if (artistsError || artists!.length !== artistIds.length) return json(req, 500, { error: "store" });
+  const delivery = deliveries(artists as Artist[], body.delivery);
+  if (!delivery) return json(req, 400, { error: "delivery" });
+  // the address is for the courier: an order only collected has none
+  const shipped = delivery.some((d) => d.method === "courier");
+  if (shipped && (!f.address || !f.city || !f.country)) return json(req, 400, { error: "fields" });
+  if (!shipped) Object.assign(f, { address: "", city: "", country: "" });
+  const deliveryTotal = delivery.reduce((sum, d) => sum + d.price, 0);
+
   const items = lines.map((l) => {
     const w = byId.get(l.work_id)!;
     return { work_id: w.id, title: w.title, kind: l.kind, quantity: l.qty,
@@ -138,18 +179,21 @@ Deno.serve(async (req) => {
 
   const { shares, unpaid } = await artistShares(db, env, items.map((i) => ({
     artist_id: byId.get(i.work_id)!.artist_id as number, cents: i.price * i.quantity * 100,
-  })));
+  })), delivery);
   if (unpaid.length) {
     const waiting = items.filter((i) => unpaid.includes(byId.get(i.work_id)!.artist_id as number)).map((i) => i.work_id);
     return json(req, 409, { error: "no_payout", work_ids: [...new Set(waiting)] });
   }
 
   const sessionId = await resolveSession(db, req, body.token, env, ipHash);
-  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0) + deliveryTotal;
   const reference = `saam-${env}-${crypto.randomUUID()}`;
 
   const { data: order, error } = await db.from("orders")
-    .insert({ env, session_id: sessionId, ...f, total, status: "pending", reference, split: shares })
+    .insert({
+      env, session_id: sessionId, ...f, total, delivery, delivery_total: deliveryTotal,
+      status: "pending", reference, split: shares,
+    })
     .select("id").single();
   if (error) return json(req, 500, { error: "store" });
 
@@ -170,6 +214,6 @@ Deno.serve(async (req) => {
     return json(req, 502, { error: "payment" });
   }
   return json(req, 200, {
-    ok: true, order_id: order.id, total, reference, authorization_url: pay.data.authorization_url,
+    ok: true, order_id: order.id, total, delivery_total: deliveryTotal, reference, authorization_url: pay.data.authorization_url,
   });
 });

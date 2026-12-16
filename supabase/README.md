@@ -52,7 +52,10 @@ the artist's own login (401 otherwise).
    `applications` (`status`, `decided_at`, `decided_by`, `artist_id`), the
    `gallery_admins` table and `auth_user_id()` (see
    [Artists joining](#artists-joining-apply-approve-invite)). `014` lets the
-   gallery invite an artist without an application (`invited`).
+   gallery invite an artist without an application (`invited`). `015` adds
+   delivery options to `artists` (`courier`, `courier_price`, `pickup`,
+   `pickup_price`, public) and `delivery` / `delivery_total` to `orders`. `016`
+   adds `orders.artists_notified_at`, for the sale emails.
 2. **Functions.** Deploy each with JWT verification off:
 
    ```bash
@@ -213,7 +216,7 @@ in `ui/comps/studio.js`).
 
 ## Payments (Paystack)
 
-Buyers pay for the works at checkout; prices include delivery, which each artist arranges. The flow is
+Buyers pay for the works and their delivery at checkout (each artist's courier or pickup price, as the buyer chose; `db/015`). The flow is
 `order` → Paystack's payment page → back to the site with `?reference=…` →
 `payment`. Separately, Paystack calls `paystack-webhook`. Both settle through
 `mark_order_paid()` (`db/009_payments.sql`, updated in `010`). It runs once

@@ -65,12 +65,15 @@ var TERMS = [
         "reproduce the work commercially without the artist’s permission."
     ]],
     ["Sales, delivery and returns", [
-        "Prices are in South African rand and include packing and insured delivery, so artists should " +
-        "set their prices with that in mind. SAAM charges the buyer nothing more. Import duties or taxes " +
-        "charged outside South Africa are the buyer’s. A sale is complete once payment has cleared " +
-        "through Paystack.",
-        "The artist packs and sends the work, insured for its full price, within 7 working days of the sale, " +
-        "and gives the buyer the tracking details. The work is at the artist’s risk until it is delivered.",
+        "Prices are in South African rand and include packing. Each artist offers courier delivery, " +
+        "collection from the artist, or both, at a price the artist sets (which may be free); the buyer " +
+        "chooses at checkout, and it is charged once per artist on the order. SAAM charges the buyer " +
+        "nothing more, and takes no commission on delivery. Import duties or taxes charged outside South " +
+        "Africa are the buyer’s. A sale is complete once payment has cleared through Paystack.",
+        "For courier delivery, the artist packs and sends the work, insured for its full price, within 7 " +
+        "working days of the sale, and gives the buyer the tracking details. For collection, the artist " +
+        "contacts the buyer within 2 working days to arrange a time and place. The work is at the " +
+        "artist’s risk until it is delivered or collected.",
         "A work that arrives damaged must be reported to hello@saam.gallery within 48 hours of delivery, with " +
         "photographs of the work and its packaging.",
         "As the Electronic Communications and Transactions Act provides, a buyer may cancel a purchase " +

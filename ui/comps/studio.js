@@ -62,16 +62,68 @@ function studioDetails(a, saved) {
                '</div>' +
                '<div class="form__pair">' +
                    studioField("Medium", "medium", a.medium, "required") +
-                   studioField("Based in", "based", a.based, "required") +
+                   studioField("Based in (city)", "based", a.based, 'required oninput="showPickupCity(this.value)"') +
                '</div>' +
                studioArea("One line, for the home page", "short", a.short, 2) +
                studioArea("Biography", "bio", a.bio, 5) +
+               studioDelivery(a) +
+               (studio.deliveryError ? '<p class="studio__error">' + esc(studio.deliveryError) + '</p>' : '') +
                '<div class="studio__actions">' +
                    '<button class="btn btn--solid" type="submit">Save details</button>' +
                    (saved ? '<span class="accent">Saved.</span>' : '') +
                '</div>' +
            '</form>';
 }
+
+/* How buyers can get their work: by courier, by collecting it, or
+   either (the buyer chooses at checkout). Each has a price for the
+   artist's whole share of an order, 0 for free; it is paid to the artist
+   in full, with no commission. At least one must stay ticked. */
+function studioDelivery(a) {
+    var options = deliveryOptions(a);
+    function offered(method) { return options.some(function (o) { return o.method === method; }); }
+    function option(method, label, priceLabel, hint) {
+        var on = offered(method);
+        var price = a[method + "_price"];
+        return '<div class="studio__offer">' +
+                   '<label class="studio__check">' +
+                       '<input type="checkbox" name="' + method + '" onchange="toggleOffer(this)"' + (on ? " checked" : "") + '> ' +
+                       label +
+                   '</label>' +
+                   '<fieldset' + (on ? "" : " disabled") + '>' +
+                       studioField(priceLabel, method + "_price", price == null ? 0 : price,
+                           'required type="number" min="0" max="' + MAX_DELIVERY + '" step="1"') +
+                       '<span class="studio__hint">' + hint + '</span>' +
+                   '</fieldset>' +
+               '</div>';
+    }
+    return '<div class="studio__delivery">' +
+               '<p class="eyebrow">Delivery</p>' +
+               '<p class="studio__hint">How buyers can get their work. Offer both and the buyer chooses at ' +
+               'checkout. A price is charged once per order, however many of your works it holds, and is ' +
+               'paid to you in full, with no commission. Enter 0 to include it in your prices.</p>' +
+               option("courier", "Courier delivery", "Courier price (rands)",
+                   "You pack and send the work, insured, within 7 working days, and email the buyer the tracking details.") +
+               option("pickup", 'Self pickup in <span class="studio__pickup-city">' + pickupCity(a.based) + '</span>',
+                   "Pickup price (rands)",
+                   "Buyers see that they collect from you in the city under Based in, above. " +
+                   "You email them within 2 working days to arrange a time and place.") +
+           '</div>';
+}
+
+/* Self pickup happens where the artist is based. */
+function pickupCity(based) { return based ? esc(based) : "your city"; }
+
+/* The pickup label follows Based in as it is typed (the template only
+   sees the saved value). */
+function showPickupCity(value) {
+    var el = document.querySelector(".studio__pickup-city");
+    if (el) el.textContent = value.trim() || "your city";
+}
+
+/* The most a delivery option may cost, in rands (the `studio` function
+   holds the same). */
+var MAX_DELIVERY = 20000;
 
 /* The photograph: the current one (if any), a picker for a new one,
    and a way to take it down. It is sent after the work's fields save. */
@@ -144,8 +196,8 @@ function studioOffers(work) {
     var original = sellsOriginal(work), prints = sellsPrints(work);
     var priceAttrs = 'required type="number" min="' + MIN_PRICE + '" step="1"';
     return '<div class="studio__offer">' +
-               '<p class="studio__hint">Prices include packing and insured delivery: you ship each sale ' +
-               'yourself, within 7 working days.</p>' +
+               '<p class="studio__hint">Prices include packing. Delivery is charged as you set it under ' +
+               'Delivery, above.</p>' +
                '<label class="studio__check">' +
                    '<input type="checkbox" name="sell_original" onchange="toggleOffer(this)"' + (original ? " checked" : "") + '> ' +
                    'Selling the original' +
@@ -440,7 +492,7 @@ function studioTemplate(state) {
 
 var studio = mount(
     document.getElementById("studio"),
-    { visible: false, artistId: null, editing: null, draft: null, deleting: null, saved: false, error: "", busy: false,
+    { visible: false, artistId: null, editing: null, draft: null, deleting: null, saved: false, error: "", busy: false, deliveryError: "",
       bank: null, bankEditing: false, bankSaved: false, bankError: "", bankBusy: false, banks: null,
       notice: "", forgot: false, passwordMode: null,
       passwordEditing: false, passwordSaved: false, passwordError: "", passwordBusy: false },
@@ -863,8 +915,18 @@ function formValues(form, names) {
 
 function saveArtist(event) {
     event.preventDefault();
-    var v = formValues(event.target, ["name", "instagram", "medium", "based", "short", "bio"]);
+    var form = event.target;
+    var v = formValues(form, ["name", "instagram", "medium", "based", "short", "bio"]);
     if (v.instagram.charAt(0) !== "@") v.instagram = "@" + v.instagram;
+    ["courier", "pickup"].forEach(function (method) {
+        v[method] = form.elements[method].checked;
+        v[method + "_price"] = Math.max(0, Math.round(Number(form.elements[method + "_price"].value) || 0));
+    });
+    if (!v.courier && !v.pickup) {
+        studio.deliveryError = "Offer at least one way for buyers to get their work: courier or self pickup.";
+        return;
+    }
+    studio.deliveryError = "";
     studio.error = "";
 
     //online-start

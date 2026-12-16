@@ -14,6 +14,7 @@ function seedDemo() {
     if (!localStorage.getItem("artists")) {
         saveLocal("artists", [
             { id: 1, name: "Thandi Mokoena", medium: "Oil on linen", based: "Johannesburg",
+              courier: true, courier_price: 350, pickup: true, pickup_price: 0,
               instagram: "@thandimokoena",
               short: "Interiors emptied of their people, painted from the light that stays behind.",
               bio: "Mokoena paints rooms after the fact — a chair pushed out, curtains still moving. Her surfaces are built in thin, slow layers so the wall behind the canvas seems to carry on through it." },
@@ -26,6 +27,7 @@ function seedDemo() {
               short: "Vessels thrown thin enough to lean, glazed in salt and ash.",
               bio: "Nkosi throws forms that sit just past their balance point. The glazes are mixed from river silt and wood ash, so no two firings agree with each other." },
             { id: 4, name: "Ruan Basson", medium: "Cyanotype on cotton", based: "Cape Town",
+              courier: false, courier_price: 0, pickup: true, pickup_price: 0,
               instagram: "@ruan.cyan",
               short: "Sunlight printed directly onto cloth on the roof of the gallery.",
               bio: "Basson exposes coated cotton on the gallery roof, sometimes for a full day. Wind, shade and passing gulls all leave their record in the blue." },

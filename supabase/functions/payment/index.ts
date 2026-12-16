@@ -2,12 +2,14 @@
 // Asks Paystack about the order's reference (with the key for the
 // order's env) and settles the order if the charge succeeded, so the
 // page can confirm at once rather than wait for the webhook. Answers
-// only the outcome, never the order's details.
+// only the outcome, never the order's details. A paid order emails its
+// artists and the buyer (_shared/sale.ts), once.
 //
 //   { status: "paid" | "oversold" | "mismatch" | "processing" | "unpaid" }
 
 import { admin, clientIp, cors, hashIp, json, rateLimited, text } from "../_shared/common.ts";
 import { settle, verify } from "../_shared/paystack.ts";
+import { emailSale } from "../_shared/sale.ts";
 
 const STILL_GOING = ["ongoing", "pending", "processing", "queued"];
 
@@ -34,7 +36,9 @@ Deno.serve(async (req) => {
 
   if (tx.data.status === "success") {
     try {
-      return json(req, 200, { status: await settle(db, tx.data) });
+      const status = await settle(db, tx.data);
+      if (status === "paid") await emailSale(db, reference).catch((e) => console.error("sale email:", e));
+      return json(req, 200, { status });
     } catch {
       return json(req, 500, { error: "store" });
     }

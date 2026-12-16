@@ -104,7 +104,7 @@ function loadCatalogue() {
             });
     }
     return Promise.all([
-        get("artists?select=id,name,medium,based,instagram,short,bio&env=eq." + DB_ENV + "&order=id"),
+        get("artists?select=id,name,medium,based,instagram,short,bio,courier,courier_price,pickup,pickup_price&env=eq." + DB_ENV + "&order=id"),
         get("works?select=id,artist_id,title,year,medium,size,price,available,sell_original,sell_prints,print_price,prints_available,image&env=eq." + DB_ENV + "&order=id")
     ]).then(function (rows) {
         saveLocal("artists", rows[0]);
@@ -277,6 +277,26 @@ function offerOpen(work, kind) {
 function unitPrice(work, kind) {
     return kind === "print" ? work.print_price : work.price;
 }
+
+/* How an artist's buyers can get their work: [{ method, price }], courier
+   first, each price in rands for the artist's whole share of an order.
+   Rows cached before delivery options existed offer courier at R0 (their
+   prices included delivery), and an artist always offers at least one. */
+function deliveryOptions(a) {
+    var out = [];
+    if (!a || a.courier !== false) out.push({ method: "courier", price: (a && a.courier_price) || 0 });
+    if (a && a.pickup) out.push({ method: "pickup", price: a.pickup_price || 0 });
+    return out.length ? out : [{ method: "courier", price: 0 }];
+}
+
+function deliveryLabel(method, a) {
+    return method === "pickup"
+        ? (a && a.based ? "Self pickup in " + esc(a.based) : "Self pickup from the artist")
+        : "Courier to your address";
+}
+
+/* "Free", or the price. */
+function feeLabel(price) { return price ? rand(price) : "Free"; }
 
 /* One line per thing on offer: "Original · R 186 000", "Prints · R 2 400 ·
    12 left", or their sold states. */

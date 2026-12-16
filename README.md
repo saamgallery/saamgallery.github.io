@@ -150,10 +150,14 @@ works. Production's catalogue started as a copy of staging's, with new ids.
 | `env` | smallint | DB only: `0` staging, `1` production |
 | `name` | text | e.g. "Thandi Mokoena" |
 | `medium` | text | the artist's medium, e.g. "Oil on linen" |
-| `based` | text | city |
+| `based` | text | city; also where buyers collect a self-pickup order ("Self pickup in Cape Town") |
 | `instagram` | text | handle, stored with the leading `@` |
 | `short` | text | one line, shown on the home row |
 | `bio` | text | paragraph, shown on the artist page |
+| `courier` | boolean | buyers can have the work couriered; default `true` |
+| `courier_price` | integer | rands, charged once per order for this artist's works; `0` is free (in the price) |
+| `pickup` | boolean | buyers can collect from the artist ("self pickup"); default `false`. At least one of `courier` and `pickup` is always on. Rows cached before these fields existed count as courier at R0 |
+| `pickup_price` | integer | rands, as `courier_price` |
 | `user_id` | uuid, nullable | DB only, **private** → `auth.users.id`, the artist's login; unique per `env` (one login can own the artist's staging and production rows). Not in the public column grant |
 | `created_at`, `updated_at` | timestamptz | DB only |
 
@@ -260,8 +264,11 @@ One row each time an artist saves payout details; the gallery is also emailed
 | `id` | bigint | primary key |
 | `env` | smallint | `0` staging, `1` production |
 | `session_id` | bigint | → `sessions.id`, cascade |
-| `name`, `email`, `address`, `city`, `country` | text | from checkout |
-| `total` | integer | rands, summed by the function from `works.price` — what Paystack charges; prices include delivery, which the artist arranges |
+| `name`, `email`, `address`, `city`, `country` | text | from checkout; the address fields are `''` when every artist on the order is collected from |
+| `total` | integer | rands, summed by the function from the works' prices plus `delivery_total` — what Paystack charges |
+| `delivery` | jsonb | `[{ artist_id, method, price, city? }]`, one per artist on the order: `courier` or `pickup`, its price (rands), and for a pickup the `city` the buyer collects in (the artist's `based`), all at order time |
+| `delivery_total` | integer | rands, the sum of `delivery` prices |
+| `artists_notified_at` | timestamptz, nullable | when the sale emails — each artist's part, and the buyer's confirmation — were sent (see below); set once |
 | `status` | text | `pending` (sent to Paystack), `paid`, `oversold` (paid, but a work sold first — refund it), `mismatch` (Paystack's amount or currency differed — check it), or `invoiced` (placed before payments) |
 | `reference` | text, unique | the Paystack transaction reference, `saam-<env>-<uuid>`; null on `invoiced` orders |
 | `paystack_id` | bigint | Paystack's transaction id |
@@ -280,10 +287,19 @@ One row each time an artist saves payout details; the gallery is also emailed
 | `quantity` | integer | prints bought; 1 for the original |
 | `title`, `price` | text, integer | snapshot at order time; `price` is for one (the original, or one print) |
 
-`orders.total` is the sum of `price × quantity`.
+`orders.total` is the sum of `price × quantity`, plus `delivery_total`.
 
-**Payment (stg / prd).** Checkout charges the works' total through
-**Paystack**; prices include packing and delivery, which each artist arranges. The
+**Delivery.** Each artist chooses in the studio how buyers get their work —
+courier, self pickup, or both — and prices each (0 for free). The price is
+per order, not per work: one parcel or one collection per artist. In the
+cart, under the works, the buyer picks one option for each artist on the order
+(an artist with one option just shows it); the total adds the fees, and
+checkout asks for a shipping address only when something is couriered. The
+`order` function checks each choice against the artist's row and prices it
+itself, and the fee goes to the artist in full: no commission.
+
+**Payment (stg / prd).** Checkout charges the works' total and
+the delivery through **Paystack**; prices include packing. The
 `order` function stores the order as `pending` and sends the buyer to
 Paystack's payment page. Paystack then notifies `paystack-webhook`, and brings the buyer back
 to the site with `?reference=…`, where the cart asks `payment` how it went.
@@ -292,9 +308,18 @@ function. It marks the order `paid`, **marks each original bought as sold**
 (`available = false`) and **takes each print bought off `prints_available`**.
 It does this once, with locks, so two buyers can't both get the one original
 or the last prints: whoever pays later becomes `oversold`, for the gallery to
-refund. **Split payments:** each artist on the order who has a Paystack
+refund. **Sale emails:** once an order is `paid`, each artist on it is emailed
+their part (`_shared/sale.ts`): the works and prices, the buyer's delivery
+choice — the name and address to courier to, or the city they collect in —
+the buyer's email (replying reaches them) and the payout. Whichever of
+`payment` and `paystack-webhook` settles first claims `artists_notified_at`,
+so it is sent once. An artist with no login gets theirs sent to the gallery.
+The buyer is emailed a confirmation at the same time: what they bought from
+each artist, how each part reaches them (courier to their address, or self
+pickup in the artist's city, and what the artist does next), and the works,
+delivery and total. Replying to it reaches the gallery. **Split payments:** each artist on the order who has a Paystack
 subaccount (see `bank_accounts`) is sent their lines' total less SAAM's 10%
-commission, as a flat share. Paystack's fee is borne by everyone in proportion
+commission, plus their delivery fee in full, as a flat share. Paystack's fee is borne by everyone in proportion
 to what they receive (`bearer_type: all-proportional`), and the rest settles to SAAM. A work whose
 artist has no subaccount can't be bought, so SAAM never holds an artist's share.
 Until an env has its Paystack key (production, before the live account is
@@ -316,13 +341,17 @@ agent, `first_seen`/`last_seen`), one `page_views` row per load
 
 `ui/comps/studio.js`, reached from **Artist studio** in the footer, is where an
 artist maintains their own record: their `artists` row (name, Instagram,
-medium, city, the home-page line, the bio), full create/edit/delete of their
+medium, city, the home-page line, the bio, and their delivery options), full create/edit/delete of their
 `works` rows, and their payout bank account. Changes show on the public pages straight away.
 
 - **What a work sells.** *Selling the original* asks for its price and has
   *The original has been sold*. *Selling prints* asks for a print's price and
   how many are left. Unticking either hides its fields. A work may sell both, one
   or neither ("Not for sale"). Every price is at least R200.
+- **Delivery.** *Courier delivery* and *Self pickup in &lt;city&gt;*, each with a price in
+  rands (0 is free). Ticking both lets the buyer choose; at least one must
+  stay ticked. The price is charged once per order and paid to the artist in full.
+  The pickup city is the artist's *Based in*; the label follows it as it is typed.
 - **Payouts.** Account holder, bank, account number and account type. Once
   saved it is shown masked, and *Change bank details* replaces it.
 

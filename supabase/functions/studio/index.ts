@@ -14,17 +14,27 @@
 // payments), where this env has a key — and banks, Paystack's list.
 
 import { admin, clientIp, cors, hashIp, json, text } from "../_shared/common.ts";
-import { ARTIST_COLS, BUCKET, MIN_PRICE, nextReview, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
+import { ARTIST_COLS, BUCKET, MAX_DELIVERY, MIN_PRICE, nextReview, ownWork, resolveArtist, WORK_COLS } from "../_shared/artist.ts";
 import { notifyGallery } from "../_shared/notify.ts";
 import { deactivateSubaccount, ensureSubaccount, listBanks } from "../_shared/paystack.ts";
 
+// An artist's details. Delivery options come with them: courier, self
+// pickup or both, each priced in rands (0 is free). A page from before
+// delivery options sends none, and leaves them as they are.
 function artistFields(v: Record<string, unknown>) {
   let instagram = text(v.instagram, 100);
   if (instagram && !instagram.startsWith("@")) instagram = "@" + instagram;
-  const row = {
+  const row: Record<string, unknown> = {
     name: text(v.name, 200), medium: text(v.medium, 200), based: text(v.based, 200),
     instagram, short: text(v.short, 300), bio: text(v.bio, 5000),
   };
+  if (v.courier !== undefined || v.pickup !== undefined) {
+    row.courier = v.courier === true;
+    row.courier_price = whole(v.courier_price, MAX_DELIVERY);
+    row.pickup = v.pickup === true;
+    row.pickup_price = whole(v.pickup_price, MAX_DELIVERY);
+    if (!row.courier && !row.pickup) return null;     // at least one way to get the work
+  }
   return row.name ? row : null;
 }
 

@@ -11,7 +11,8 @@
 import { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { clientIp, hashIp, json, rateLimited, resolveEnv } from "./common.ts";
 
-export const ARTIST_COLS = "id, name, medium, based, instagram, short, bio";
+export const ARTIST_COLS = "id, name, medium, based, instagram, short, bio, " +
+  "courier, courier_price, pickup, pickup_price";
 export const WORK_COLS = "id, artist_id, title, year, medium, size, price, available, " +
   "sell_original, sell_prints, print_price, prints_available, image, nudity, review";
 
@@ -27,6 +28,9 @@ export function nextReview(nudity: boolean, current: string | null): string {
   if (nudity) return current === "approved" ? "approved" : "pending";
   return current === "rejected" ? "rejected" : "none";
 }
+
+// The most a delivery option (courier or self pickup) may cost, in rands.
+export const MAX_DELIVERY = 20_000;
 
 export type Artist = { id: number; [key: string]: unknown };
 
