@@ -196,7 +196,8 @@ input, textarea, button { font-family: inherit; }
 
 .sample { padding: 0 var(--gutter) 96px; max-width: var(--max); margin: 0 auto; }
 .sample .eyebrow { margin-bottom: 28px; }
-.sample__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px; align-items: start; }
+.sample__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px 36px; align-items: start; }
+.sample__more { margin-top: 56px; text-align: center; }
 .sample__title { margin: 22px 0 4px; font-size: 14px; line-height: 1.4; color: var(--ink-40); }
 .sample__title em { font-family: var(--serif); font-size: 19px; color: var(--ink); }
 .sample__meta { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-40); }
@@ -622,4 +623,8 @@ input, textarea, button { font-family: inherit; }
     .plan { padding: 28px; }
     .choice { grid-template-columns: minmax(0, 1fr); }
     .terms__section { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+
+@media (max-width: 600px) {
+    .sample__grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
 }

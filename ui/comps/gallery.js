@@ -1,32 +1,65 @@
 /* ---- gallery — the home view: hero, sample works, every artist ---- */
 
+/* The hero quotes take turns: each page load shows the next one. The
+   pick is made once per load, so re-renders don't change it. */
+var HERO_QUOTES = [
+    { text: "I can do things you cannot, you can do things I cannot; together we can do great things.",
+      by: "Mother Teresa" },
+    { text: "A society grows great when old men plant trees whose shade they know they shall never sit in.",
+      by: "Greek proverb" },
+];
+var heroQuote = (function () {
+    var i = 0;
+    try {
+        var last = localStorage.getItem("hero_quote");
+        i = last === null ? 0 : (Number(last) + 1) % HERO_QUOTES.length || 0;
+        localStorage.setItem("hero_quote", String(i));
+    } catch (e) { /* storage blocked: always the first */ }
+    return HERO_QUOTES[i];
+})();
+
 function galleryHero() {
     return '<section class="hero">' +
                '<p class="eyebrow">Cape Town &middot; est. 2019</p>' +
                '<h1 class="hero__title">A Curated Virtual Gallery</h1>' +
-               '<p class="hero__lede">&ldquo;I can do things you cannot, you can do things I cannot; ' +
-               'together we can do great things.&rdquo; &mdash; Mother Teresa</p>' +
+               '<p class="hero__lede">&ldquo;' + esc(heroQuote.text) + '&rdquo; &mdash; ' + esc(heroQuote.by) + '</p>' +
            '</section>';
 }
 
-/* A few works drawn at random from the whole catalogue. The pick is kept
-   for the visit, so re-renders (the database arriving, the cart
-   changing) don't reshuffle it; works that have since gone are dropped
-   and the gaps refilled. */
-var SAMPLE_COUNT = 4;
-var sampleIds = [];
+/* The works, a page at a time. The artists are put in random order,
+   each artist's works shuffled, and then one work is taken from each
+   artist in turn, round and round, so no artist crowds the top. The
+   order is made once per visit, so re-renders (the cart changing)
+   don't reshuffle it; it is made again only when works appear that it
+   doesn't hold (the database arriving), and works that have since
+   gone are dropped. */
+var SAMPLE_PAGE = 6;
+var sampleOrder = [];
+
+function shuffled(list) {
+    var out = list.slice();
+    for (var i = out.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var t = out[i]; out[i] = out[j]; out[j] = t;
+    }
+    return out;
+}
 
 function sampleWorks() {
     var works = loadLocal("works").filter(onWall);
     var byId = {};
     works.forEach(function (w) { byId[w.id] = w; });
-    sampleIds = sampleIds.filter(function (id) { return byId[id]; });
 
-    var rest = works.filter(function (w) { return sampleIds.indexOf(w.id) < 0; });
-    while (sampleIds.length < SAMPLE_COUNT && rest.length) {
-        sampleIds.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0].id);
+    if (works.some(function (w) { return sampleOrder.indexOf(w.id) < 0; })) {
+        var byArtist = {};
+        works.forEach(function (w) { (byArtist[w.artist_id] = byArtist[w.artist_id] || []).push(w.id); });
+        var piles = shuffled(Object.keys(byArtist)).map(function (k) { return shuffled(byArtist[k]); });
+        sampleOrder = [];
+        for (var round = 0; sampleOrder.length < works.length; round++) {
+            piles.forEach(function (pile) { if (round < pile.length) sampleOrder.push(pile[round]); });
+        }
     }
-    return sampleIds.map(function (id) { return byId[id]; });
+    return sampleOrder.filter(function (id) { return byId[id]; }).map(function (id) { return byId[id]; });
 }
 
 function gallerySample(work) {
@@ -43,12 +76,16 @@ function gallerySample(work) {
            '</div>';
 }
 
-function gallerySamples() {
+function gallerySamples(shown) {
     var works = sampleWorks();
     if (!works.length) return "";
     return '<section class="sample">' +
-               '<p class="eyebrow">Sample works</p>' +
-               '<div class="sample__grid">' + works.map(gallerySample).join("") + '</div>' +
+               '<p class="eyebrow">Works</p>' +
+               '<div class="sample__grid">' + works.slice(0, shown).map(gallerySample).join("") + '</div>' +
+               (works.length > shown
+                   ? '<div class="sample__more"><button class="btn btn--ghost" type="button" ' +
+                         'onclick="gallery.shown += SAMPLE_PAGE">Load more</button></div>'
+                   : '') +
            '</section>';
 }
 
@@ -91,11 +128,11 @@ function galleryArtists(artists) {
 
 function galleryTemplate(state) {
     if (!state.visible) return "";
-    return galleryHero() + gallerySamples() + galleryJoin() + galleryArtists(state.artists);
+    return galleryHero() + gallerySamples(state.shown) + galleryJoin() + galleryArtists(state.artists);
 }
 
 var gallery = mount(
     document.getElementById("gallery"),
-    { visible: true, artists: [] },
+    { visible: true, artists: [], shown: SAMPLE_PAGE },
     galleryTemplate
 );
