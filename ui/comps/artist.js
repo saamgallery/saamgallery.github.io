@@ -22,7 +22,7 @@ function artistTemplate(state) {
     var works = worksOf(a.id);
     var handle = a.instagram.replace("@", "");
 
-    return '<div class="fade">' +
+    return '<div class="fade" data-key="artist-' + a.id + '">' +
                '<section class="artist__head">' +
                    '<span class="back" onclick="goHome()">' + backArrow() + 'All artists</span>' +
                    '<div class="artist__head-grid">' +

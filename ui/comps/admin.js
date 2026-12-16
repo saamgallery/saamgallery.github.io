@@ -50,22 +50,15 @@ function adminSignIn(state) {
 function adminActions(a, state) {
     var busy = state.acting === a.id;
     if (busy) return '<p class="studio__hint">Working&hellip;</p>';
-    if (state.confirming === a.id) {
-        return '<p class="admin__confirm">Approve ' + esc(a.name) + '? This emails ' + esc(a.email) +
-               ' an invitation to choose a password and opens their studio. Their page stays off the ' +
-               'gallery until they add a work.</p>' +
-               '<div class="studio__actions">' +
-                   '<span class="btn btn--solid" onclick="adminDecide(' + a.id + ', \'approve\')">Approve and invite</span>' +
-                   '<span class="btn btn--ghost" onclick="admin.confirming = null">Cancel</span>' +
-               '</div>';
-    }
     if (a.status === "approved") {
         return '<div class="studio__actions">' +
                    '<span class="btn btn--ghost" onclick="adminDecide(' + a.id + ', \'send_link\')">Send login link again</span>' +
                '</div>';
     }
     return '<div class="studio__actions">' +
-               '<span class="btn btn--solid" onclick="admin.confirming = ' + a.id + '; admin.notice = \'\'">Approve</span>' +
+               '<span class="btn btn--solid" onclick="adminDecide(' + a.id + ', \'approve\')" ' +
+                   'title="Emails ' + esc(a.email) + ' an invitation to choose a password and opens their studio. ' +
+                   'Their page stays off the gallery until they add a work.">Approve and invite</span>' +
                (a.status === "pending"
                    ? '<span class="btn btn--ghost" onclick="adminDecide(' + a.id + ', \'decline\')">Decline</span>' : '') +
            '</div>';
@@ -130,7 +123,7 @@ function adminList(state) {
            '<div class="admin__tabs">' +
                ADMIN_TABS.map(function (t) {
                    return '<span class="admin__tab' + (state.tab === t[0] ? ' admin__tab--on' : '') +
-                          '" onclick="admin.tab = \'' + t[0] + '\'; admin.confirming = null">' +
+                          '" onclick="admin.tab = \'' + t[0] + '\'>' +
                           t[1] + ' <span class="admin__count">' + count(t[0]) + '</span></span>';
                }).join("") +
            '</div>' +
@@ -160,7 +153,7 @@ function adminTemplate(state) {
 var admin = mount(
     document.getElementById("admin"),
     { visible: false, email: "", apps: null, tab: "pending", error: "", notice: "", busy: false,
-      confirming: null, acting: null, inviting: false },
+      acting: null, inviting: false },
     adminTemplate
 );
 
@@ -246,7 +239,6 @@ function adminDecide(id, action) {
     //online-start
     admin.error = "";
     admin.notice = "";
-    admin.confirming = null;
     admin.acting = id;
     adminCall(action, { id: id }).then(function (data) {
         admin.acting = null;

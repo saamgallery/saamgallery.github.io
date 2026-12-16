@@ -471,7 +471,6 @@ input, textarea, button { font-family: inherit; }
 .admin__invite { max-width: 760px; margin-top: 28px; padding: 24px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 14px; }
 .admin__invite .eyebrow { margin: 0; }
 .admin__gap { height: 16px; }
-.admin__confirm { margin: 0 0 12px; font-size: 14px; line-height: 1.6; color: var(--ink-70); }
 .studio__image { gap: 10px; }
 .studio__image-current { max-width: 220px; max-height: 160px; object-fit: contain; align-self: flex-start; border: 1px solid var(--rule); }
 .studio__image input[type="file"] { padding: 10px 0; border: 0; background: none; font-size: 13.5px; }

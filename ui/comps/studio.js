@@ -108,7 +108,7 @@ function nextReview(nudity, current) {
 /* The add/edit form for a work; a blank `work` means a new one. */
 function studioWorkForm(work) {
     var isNew = !work.id;
-    return '<form class="form studio__work-form fade" onsubmit="saveWork(event)">' +
+    return '<form class="form studio__work-form fade" data-key="work-' + (work.id || "new") + '" onsubmit="saveWork(event)">' +
                '<p class="eyebrow">' + (isNew ? "New work" : "Editing") + '</p>' +
                studioField("Title", "title", work.title, "required") +
                '<div class="form__pair">' +
@@ -391,16 +391,16 @@ function studioAccount(state) {
 
 function studioTemplate(state) {
     if (!state.visible) return "";
-    if (state.passwordMode) return '<div class="fade">' + studioSetPassword(state) + '</div>';
+    if (state.passwordMode) return '<div class="fade" data-key="password">' + studioSetPassword(state) + '</div>';
     if (!state.artistId) {
-        return '<div class="fade">' + (STAGING ? studioPicker(state) : studioSignIn(state)) + '</div>';
+        return '<div class="fade" data-key="signin">' + (STAGING ? studioPicker(state) : studioSignIn(state)) + '</div>';
     }
 
     var a = loadLocal("artists").filter(function (row) { return row.id === state.artistId; })[0];
     if (!a) return "";
     var works = worksOf(a.id, true);
 
-    return '<div class="fade studio">' +
+    return '<div class="fade studio" data-key="studio-' + a.id + '">' +
                '<section class="artist__head">' +
                    '<span class="back" onclick="leaveStudio()">' +
                        (STAGING ? backArrow() + "Switch artist" : "Sign out") + '</span>' +
